@@ -123,8 +123,14 @@ EOF
 if [ -z "$allowed_remote" ]; then
   echo "止めました：研究ハブの push 先として許可していないリモートです（$remote：$url）。" >&2
   echo "ハブは、手元だけか、非公開のリモートにだけ置きます。" >&2
-  echo "そのリモートが非公開であることを研究者が確かめたら、研究者が次を実行すると許可されます：" >&2
-  echo "  git config --add hub.pushAllowed $remote" >&2
+  if git remote get-url "$remote" >/dev/null 2>&1; then
+    echo "そのリモートが非公開であることを研究者が確かめたら、研究者が次を実行すると許可されます：" >&2
+    echo "  git config --add hub.pushAllowed $remote" >&2
+  else
+    echo "URL やパスを直接指定せず、非公開であることを研究者が確かめたうえでリモートを登録し、そのリモート名を許可してください：" >&2
+    echo "  git remote add origin <非公開の URL>" >&2
+    echo "  git config --add hub.pushAllowed origin" >&2
+  fi
   exit 1
 fi
 
