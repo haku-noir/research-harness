@@ -34,66 +34,26 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-SKIP_PREFIXES = (
-    "<system-reminder", "<local-command", "<side-sessions",
-    "<task-notification", "[Request interrupted", "<ci-monitor-event", "<user-prompt-submit-hook",
-)
-# Claude Code がスラッシュコマンドの発言に書く印。いまの版は <command-name> から始め、<command-message>、<command-args> と続く
-COMMAND_TAGS = ("<command-name>", "<command-message>", "<command-args>")
-
-
-def strip_reminders(t: str) -> str:
-    """<system-reminder> 〜 </system-reminder> の囲みを除く（re.sub の「.*?」と同じ結果）。
-    str.find で探す（閉じていない始まりの印が多く並んでも、印ごとに終わりまで読み直さないため）。"""
-    o, c = "<system-reminder>", "</system-reminder>"
-    if o not in t:
-        return t
-    out, pos = [], 0
-    while True:
-        i = t.find(o, pos)
-        if i == -1:
-            break
-        j = t.find(c, i + len(o))
-        if j == -1:
-            break  # 閉じていない（後ろの始まりの印も閉じていない）
-        out.append(t[pos:i])
-        pos = j + len(c)
-    out.append(t[pos:])
-    return "".join(out)
-
-
-def tag_text(t: str, name: str):
-    """<name> 〜 </name> の間の字（re.search の「<name>(.*?)</name>」と同じ）。無ければ None。
-    閉じた印のある最初の始まりの印は、いつも最初の始まりの印なので、str.find で一度だけ探す。"""
-    o, c = f"<{name}>", f"</{name}>"
-    i = t.find(o)
-    if i == -1:
-        return None
-    j = t.find(c, i + len(o))
-    return None if j == -1 else t[i + len(o):j]
-
-
-def encode(path: str) -> str:
-    """Claude Code が作業ディレクトリから履歴のフォルダ名を作る規則（英数字以外を - に）。"""
-    return re.sub(r"[^A-Za-z0-9]", "-", str(Path(path).resolve()))
-
-
-def norm(p: str) -> str:
-    """作業ディレクトリを比べる形。大文字と小文字は、Windows でだけ同じとみなす（os.path.normcase）。"""
-    return os.path.normcase(str(Path(p).resolve())).rstrip("\\/")
-
-
-def fold_name(s: str) -> str:
-    """履歴のフォルダの名前を比べる形。Windows ではフォルダの名前の大文字・小文字がそろわないことがあるので、Windows でだけ小文字に。"""
-    return s.lower() if os.name == "nt" else s
-
-
-def local_time(ts: str) -> datetime | None:
-    """1970 年より前の時刻は、Windows では astimezone が OSError になるので、読めない時刻として扱う。"""
-    try:
-        return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone()
-    except (ValueError, AttributeError, TypeError, OSError, OverflowError):
-        return None
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[4] / "harness" / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+_keep_bc, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+try:
+    from hub_common import (
+        COMMAND_TAGS,
+        SKIP_PREFIXES,
+        encode_project as encode,
+        fold_name,
+        fs_path,
+        local_time,
+        norm_path as norm,
+        not_typed,
+        strip_long_prefix,
+        strip_reminders,
+        tag_text,
+    )
+finally:
+    sys.dont_write_bytecode = _keep_bc
 
 
 def clean(content) -> str:
@@ -117,19 +77,6 @@ def clean(content) -> str:
     if t.startswith(SKIP_PREFIXES):
         return ""
     return t
-
-
-def not_typed(d: dict) -> bool:
-    """user の行が、研究者が打ったものではなく、ほかの会話かアプリが送ったものか（session_archive.py の not_typed と同じ）。
-    確かめられた形だけを数える：turnOrigin が host_synthetic（ほかの会話が始めた会話の最初の発言）、
-    turnOrigin が sdk で、Agent SDK から始めた会話（entrypoint が sdk-cli）か、その実行の最初の発言（promptIndex が 0）。"""
-    to = d.get("turnOrigin")
-    if to == "host_synthetic":
-        return True
-    if to == "sdk":
-        tp = d.get("turnPosition")
-        return d.get("entrypoint") == "sdk-cli" or (isinstance(tp, dict) and tp.get("promptIndex") == 0)
-    return False
 
 
 def user_text(d: dict) -> str:
@@ -164,7 +111,7 @@ def records(fh):
 
 
 def first_cwd(f: Path):
-    with open(f, encoding="utf-8", errors="replace") as fh:
+    with open(fs_path(f), encoding="utf-8", errors="replace") as fh:
         for d in records(fh):
             if isinstance(d.get("cwd"), str) and d["cwd"]:
                 return d["cwd"]
@@ -198,7 +145,12 @@ def scan(files):
     writer = {}
     for f in files:
         raw, nou = [], None  # session_archive.py の parse と同じ：uuid のある行の (uuid, 行の会話の ID, 時刻, 印)
-        with open(f, encoding="utf-8", errors="replace") as fh:
+        try:
+            fh = open(fs_path(f), encoding="utf-8", errors="replace")
+        except OSError as e:
+            print(f"読めなかった（飛ばした）: {strip_long_prefix(str(f))} ({type(e).__name__})", file=sys.stderr)
+            continue
+        with fh:
             for d in records(fh):
                 if block is not None and not d.get("isSidechain"):
                     u_ = d.get("uuid") if isinstance(d.get("uuid"), str) else None
@@ -233,7 +185,7 @@ def scan(files):
                 rows.append((dt, sid, f.parent.name, t, d.get("type") == "attachment", u))
         if block is not None:
             try:
-                birth = born(f.stat()) if born is not None else None  # session_archive.py と同じ、作られた時刻
+                birth = born(fs_path(f).stat()) if born is not None else None  # session_archive.py と同じ、作られた時刻
             except Exception:
                 birth = None
             try:
@@ -276,25 +228,39 @@ def scan(files):
 
 
 def cmd_list(base: Path):
-    dirs = sorted(p for p in base.iterdir() if p.is_dir())
+    dirs = sorted(p for p in fs_path(base).iterdir() if fs_path(p).is_dir())
     print(f"履歴の場所: {base}")
     for p in dirs:
-        js = list(p.glob("*.jsonl"))
+        try:
+            js = [Path(strip_long_prefix(str(j))) for j in fs_path(p).glob("*.jsonl")]
+        except OSError:
+            continue
         if not js:
             continue
-        mt = [datetime.fromtimestamp(j.stat().st_mtime) for j in js]
-        size = sum(j.stat().st_size for j in js) / 1e6
+        stats = []
+        skipped = 0
+        for j in js:
+            try:
+                stats.append((j, fs_path(j).stat()))
+            except OSError:
+                skipped += 1
+        if not stats:
+            print(f"{p.name}\n    会話 {len(js)}（すべて読めなかった）\n    作業ディレクトリ: 不明")
+            continue
+        mt = [datetime.fromtimestamp(st.st_mtime) for _, st in stats]
+        size = sum(st.st_size for _, st in stats) / 1e6
         # フォルダの名前からは元のパスに戻せない（記号がすべて - になる）ので、会話に記録された作業ディレクトリを出す。
         # hub/session-sources.txt にそのまま写せるように。新しい会話から順に、記録のあるものを使う
         cwd = None
-        for j in sorted(js, key=lambda x: x.stat().st_mtime, reverse=True):
+        for j, _ in sorted(stats, key=lambda x: x[1].st_mtime, reverse=True):
             try:
                 cwd = first_cwd(j)
             except OSError:
                 cwd = None
             if cwd:
                 break
-        print(f"{p.name}\n    会話 {len(js)}、{size:.1f} MB、最終更新 {min(mt):%Y-%m-%d} 〜 {max(mt):%Y-%m-%d}"
+        extra = f"（読めなかった {skipped} 件）" if skipped else ""
+        print(f"{p.name}\n    会話 {len(stats)}、{size:.1f} MB、最終更新 {min(mt):%Y-%m-%d} 〜 {max(mt):%Y-%m-%d}{extra}"
               f"\n    作業ディレクトリ: {cwd or '不明'}")
 
 
@@ -312,7 +278,7 @@ def main():
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
 
-    if not a.base.exists():
+    if not fs_path(a.base).exists():
         sys.exit(f"履歴の場所が無い: {a.base}")
     if a.list:
         cmd_list(a.base)
@@ -321,7 +287,7 @@ def main():
         sys.exit("--list か --project を指定する")
 
     enc = fold_name(encode(a.project))  # Windows ではフォルダの名前の大文字・小文字がそろわないことがある
-    dirs = [p for p in a.base.iterdir() if p.is_dir()
+    dirs = [Path(strip_long_prefix(str(p))) for p in fs_path(a.base).iterdir() if fs_path(p).is_dir()
             and (fold_name(p.name) == enc or (a.subdirs and fold_name(p.name).startswith(enc + "-")))]
     if not dirs:
         sys.exit(f"該当する履歴が無い: {encode(a.project)}（--list で名前を確かめる）")
@@ -339,7 +305,13 @@ def main():
             return fold_name(f.parent.name) == enc
         n = norm(c)
         return n == root or (a.subdirs and (n.startswith(root + "\\") or n.startswith(root + "/")))
-    files = [f for d in dirs for f in d.glob("*.jsonl") if keep(f)]
+    files = []
+    for d in dirs:
+        try:
+            found = [Path(strip_long_prefix(str(f))) for f in fs_path(d).glob("*.jsonl")]
+        except OSError:
+            continue
+        files.extend(f for f in found if keep(f))
     rows = scan(files)
     if a.since:
         rows = [r for r in rows if r[0].strftime("%Y-%m-%d") >= a.since]
@@ -368,8 +340,9 @@ def main():
         out.append(f"- {dt:%H:%M} [{sid}] {body}")
     text = "\n".join(out) + "\n"
     if a.out:
-        a.out.parent.mkdir(parents=True, exist_ok=True)
-        a.out.write_text(text, encoding="utf-8", errors="replace", newline="\n")  # 書けない字は置き換える
+        out_p = fs_path(a.out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(text, encoding="utf-8", errors="replace", newline="\n")  # 書けない字は置き換える
         print(f"書いた: {a.out}（発言 {len(rows)}、日数 {len(days)}）")
     else:
         print(text)
