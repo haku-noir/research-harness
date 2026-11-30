@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -145,7 +147,8 @@ class TestSessionArchive(unittest.TestCase):
             orig_argv = sys.argv
             try:
                 sys.argv = ["session_archive.py"]
-                sa.main()
+                with redirect_stdout(io.StringIO()):
+                    sa.main()
             finally:
                 sys.argv = orig_argv
 
@@ -155,13 +158,28 @@ class TestSessionArchive(unittest.TestCase):
             self.assertTrue((sa.DIGEST / f"{sid1}.md").exists())
             self.assertTrue((sa.OUT / "README.md").exists())
 
-            # sid2 を除外し、さらに raw と元ファイルを消したときキャッシュから掃除される（Bug #8 回帰テスト）
+            # 走査エラー（scan_ok=False）のときはキャッシュを掃除せず既存の birth 等を守る
+            orig_cand = sa.candidate_files
+            try:
+                sa.candidate_files = lambda dirs, extra=(): ([], False)
+                sys.argv = ["session_archive.py"]
+                with redirect_stdout(io.StringIO()):
+                    sa.main()
+            finally:
+                sa.candidate_files = orig_cand
+                sys.argv = orig_argv
+            cache_after_err = json.loads(sa.CACHE.read_text(encoding="utf-8"))
+            self.assertIn(sid1, cache_after_err)
+            self.assertIn(sid2, cache_after_err)
+
+            # sid2 を除外し、さらに raw と元ファイルを消したとき（走査正常）はキャッシュから掃除される
             (hub / "hub" / "session-sources.txt").write_text(f"! {sid2[:8]}\n", encoding="utf-8")
             (enc_dir / f"{sid2}.jsonl").unlink()
             (sa.RAW / f"{sid2}.jsonl").unlink()
             try:
                 sys.argv = ["session_archive.py"]
-                sa.main()
+                with redirect_stdout(io.StringIO()):
+                    sa.main()
             finally:
                 sys.argv = orig_argv
 
@@ -211,7 +229,8 @@ class TestSessionArchive(unittest.TestCase):
                 orig_argv = sys.argv
                 try:
                     sys.argv = ["session_archive.py"]
-                    sa.main()
+                    with redirect_stdout(io.StringIO()):
+                        sa.main()
                 finally:
                     sys.argv = orig_argv
 

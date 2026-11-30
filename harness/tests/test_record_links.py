@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -134,7 +136,8 @@ class TestRecordLinks(unittest.TestCase):
             orig_argv = sys.argv
             try:
                 sys.argv = ["record_links.py"]
-                rl.main()
+                with redirect_stdout(io.StringIO()):
+                    rl.main()
             finally:
                 sys.argv = orig_argv
 
