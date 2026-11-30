@@ -63,7 +63,9 @@ harness/flow.md           研究の進め方の全体
 harness/claude-code-notes.md  Claude Code のアプリ（デスクトップ版・CLI）ごとの操作の補足
 harness/other-ai.md       Claude Code 以外の AI で導入するときに読む、読み替えの材料
 harness/roles/            統括の手引きと、作業の種類ごとの手引き（統括と作業の会話が読む）
+harness/scripts/          各スキルが共通で使う補助スクリプト（ロック、安全な書き込み、長パス対応など）
 harness/templates/        記録のひな形
+harness/tests/            スクリプトとフックの自動テスト（python -X utf8 -B -m unittest discover -s harness/tests）
 
 （導入で作る：各自の研究の中身）
 hub/state.md              現在地 1 ページ。全セッションが最初に読む
