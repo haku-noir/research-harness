@@ -1,0 +1,229 @@
+"""session_archive.py の単体テストおよび結合テスト。"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / ".claude" / "skills" / "harness-session-archive" / "scripts" / "session_archive.py"
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("_test_session_archive", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.dont_write_bytecode = keep
+    return mod
+
+
+class TestSessionArchive(unittest.TestCase):
+    def setUp(self):
+        self.sa = load_module()
+
+    def test_redact_secrets_and_preserve_safe_strings(self):
+        sa = self.sa
+        self.assertEqual(sa.redact("連絡先は alice@example.com です"), "連絡先は <メールアドレス> です")
+        # git SSH URL と package@version は伏せない
+        self.assertEqual(sa.redact("git@github.com:lab/repo.git"), "git@github.com:lab/repo.git")
+        self.assertEqual(sa.redact("com.example.pkg@69.0.0"), "com.example.pkg@69.0.0")
+        # API キー・トークン・PEM は伏せる
+        self.assertEqual(sa.redact("key=sk-ant-1234567890abcdef"), "key=<秘密の値>")
+        self.assertEqual(sa.redact("tok ghp_12345678901234567890ab"), "tok <秘密の値>")
+        self.assertEqual(sa.redact("Bearer abcdef1234567890abcdef"), "Bearer <秘密の値>")
+        # 普通の英語は伏せない
+        self.assertEqual(sa.redact("bearer of verygoodnewsindeed"), "bearer of verygoodnewsindeed")
+        pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC\n-----END PRIVATE KEY-----"
+        self.assertEqual(sa.redact(pem), "<秘密の値>")
+
+    def test_summarized_until_and_offsets(self):
+        sa = self.sa
+        self.assertEqual(sa.summarized_until("- 要約した範囲：〜 2026-03-10 00:10 +09:00\n"), "2026-03-10 00:10 +09:00")
+        self.assertEqual(sa.summarized_until("- 要約した範囲：2026-03-10 23:30 〜 00:10 +09:00\n"), "2026-03-11 00:10 +09:00")
+        # 存在しない時差 -11:30 は時差として読まない
+        self.assertEqual(sa.summarized_until("- 要約した範囲：2026-03-10 10:00 -11:30\n"), "2026-03-10 10:00")
+        # 空白のないハイフン幅は時差にしない
+        self.assertEqual(sa.summarized_until("- 要約した範囲：2026-03-10 10:00-11:30\n"), "2026-03-10 10:00")
+        self.assertIsNotNone(sa.until_instant("- 要約した範囲：〜 2026-03-10 00:10 (+09:00)\n"))
+
+    def test_find_auto_and_insert_auto(self):
+        sa = self.sa
+        valid = f"# 会話の要約：test\n\n{sa.AUTO_START}\n- 会話の ID：`12345678`\n{sa.AUTO_END}\n\n## 何をした会話か\n"
+        self.assertIsInstance(sa.find_auto(valid), tuple)
+
+        # 囲みが無い場合は None → insert_auto で題の下に挿入
+        no_auto = "# 会話の要約：test\n\n- 要約した範囲：〜 2026-03-10 00:10 +09:00\n\n## 何をした会話か\n"
+        self.assertIsNone(sa.find_auto(no_auto))
+        inserted = sa.insert_auto(no_auto, f"{sa.AUTO_START}\n- 会話の ID：`12345678`\n{sa.AUTO_END}")
+        self.assertIsInstance(sa.find_auto(inserted), tuple)
+
+        # 囲みの中に人が書き足したら broken
+        broken = f"# 会話の要約：test\n\n{sa.AUTO_START}\n- 会話の ID：`12345678`\n手動メモ\n{sa.AUTO_END}\n\n## 何をした会話か\n"
+        self.assertEqual(sa.find_auto(broken), "broken")
+
+        # 二重の囲みは broken
+        dup = (
+            f"# 会話の要約：test\n\n{sa.AUTO_START}\n- 会話の ID：`12345678`\n{sa.AUTO_END}\n\n"
+            f"{sa.AUTO_START}\n- 会話の ID：`12345678`\n{sa.AUTO_END}\n\n## 何をした会話か\n"
+        )
+        self.assertEqual(sa.find_auto(dup), "broken")
+
+    def test_copied_block_and_ownership_fork(self):
+        sa = self.sa
+        # 親会話と分岐会話（fork_briefing 付き）で、共有行が二重計上されないこと
+        s_parent = {
+            "id": "aaaaaaaa-0000-0000-0000-000000000001",
+            "raw": ["u1", "u2"],
+            "blk": 0,
+            "fl": [],
+            "ri": [[0], [1]],
+            "ts": ["2026-03-01T01:00:00Z", "2026-03-01T01:01:00Z"],
+        }
+        s_fork = {
+            "id": "bbbbbbbb-0000-0000-0000-000000000002",
+            "raw": ["u1", "u2", "fb1", "u3"],
+            "blk": 2,
+            "fl": [],
+            "ri": [[0], [1], [3]],
+            "ts": ["2026-03-01T01:00:00Z", "2026-03-01T01:01:00Z", "2026-03-01T01:05:00Z"],
+        }
+        runs, chain = sa.ownership([s_parent, s_fork])
+        self.assertEqual(len(runs[s_parent["id"]]), 2)
+        self.assertEqual(len(runs[s_fork["id"]]), 1)
+        self.assertEqual(chain[s_fork["id"]], [s_parent["id"]])
+
+    def test_end_to_end_archive_and_cache_eviction(self):
+        sa = self.sa
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            hub = base / "my-hub"
+            projects = base / "projects"
+            (hub / "hub").mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(hub)], check=True)
+            (hub / "hub" / "session-sources.txt").write_text("# sources\n", encoding="utf-8")
+
+            enc_dir = projects / sa.encode(str(hub))
+            enc_dir.mkdir(parents=True)
+            sid1 = "11111111-2222-3333-4444-555555555555"
+            sid2 = "22222222-2222-3333-4444-555555555555"
+
+            def write_session(path: Path, sid: str, msg: str):
+                lines = [
+                    json.dumps({
+                        "type": "user", "uuid": f"{sid}-u1", "sessionId": sid,
+                        "cwd": str(hub), "timestamp": "2026-03-10T01:00:00Z",
+                        "message": {"role": "user", "content": msg},
+                    }),
+                    json.dumps({
+                        "type": "assistant", "uuid": f"{sid}-a1", "sessionId": sid,
+                        "cwd": str(hub), "timestamp": "2026-03-10T01:00:05Z",
+                        "message": {"role": "assistant", "content": [{"type": "text", "text": "了解しました。"}]},
+                    }),
+                ]
+                path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+            write_session(enc_dir / f"{sid1}.jsonl", sid1, "最初の依頼です")
+            write_session(enc_dir / f"{sid2}.jsonl", sid2, "除外される依頼です")
+
+            sa.HUB = hub
+            sa.OUT = hub / "records" / "sessions"
+            sa.RAW = sa.OUT / "raw"
+            sa.DIGEST = sa.RAW / "digest"
+            sa.CACHE = sa.RAW / ".index.json"
+            sa.LOCK = hub / ".git" / "hub-scripts.lock"
+            sa._LOCK.path = sa.LOCK
+            sa.SOURCES = hub / "hub" / "session-sources.txt"
+            sa.PROJECTS = projects
+
+            orig_argv = sys.argv
+            try:
+                sys.argv = ["session_archive.py"]
+                sa.main()
+            finally:
+                sys.argv = orig_argv
+
+            cache1 = json.loads(sa.CACHE.read_text(encoding="utf-8"))
+            self.assertIn(sid1, cache1)
+            self.assertIn(sid2, cache1)
+            self.assertTrue((sa.DIGEST / f"{sid1}.md").exists())
+            self.assertTrue((sa.OUT / "README.md").exists())
+
+            # sid2 を除外し、さらに raw と元ファイルを消したときキャッシュから掃除される（Bug #8 回帰テスト）
+            (hub / "hub" / "session-sources.txt").write_text(f"! {sid2[:8]}\n", encoding="utf-8")
+            (enc_dir / f"{sid2}.jsonl").unlink()
+            (sa.RAW / f"{sid2}.jsonl").unlink()
+            try:
+                sys.argv = ["session_archive.py"]
+                sa.main()
+            finally:
+                sys.argv = orig_argv
+
+            cache2 = json.loads(sa.CACHE.read_text(encoding="utf-8"))
+            self.assertIn(sid1, cache2)
+            self.assertNotIn(sid2, cache2)
+
+    def test_archive_long_path_over_260_chars(self):
+        """Windows の 260 字超の会話ファイルでも session_archive.py が読み取り・退避できること。"""
+        import shutil
+
+        sa = self.sa
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            hub = base / "hub"
+            projects = base / "projects"
+            (hub / "hub").mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(hub)], check=True)
+            # 長いプロジェクト作業ディレクトリを session-sources.txt に登録
+            long_proj = base / ("p" * 80) / ("q" * 80)
+            (hub / "hub" / "session-sources.txt").write_text(f"{long_proj}\n", encoding="utf-8")
+
+            enc_dir = projects / sa.encode(str(long_proj))
+            sid = "33333333-4444-5555-6666-777777777777"
+            jf = enc_dir / f"{sid}.jsonl"
+            self.assertGreater(len(str(jf)), 260)
+            try:
+                sa.fs_path(long_proj).mkdir(parents=True, exist_ok=True)
+                sa.fs_path(enc_dir).mkdir(parents=True, exist_ok=True)
+                with open(sa.fs_path(jf), "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({
+                        "type": "user", "uuid": "u-lp-1", "sessionId": sid,
+                        "cwd": str(long_proj), "timestamp": "2026-03-10T02:00:00Z",
+                        "message": {"role": "user", "content": "長いパスの会話テスト"},
+                    }) + "\n")
+
+                sa.HUB = hub
+                sa.OUT = hub / "records" / "sessions"
+                sa.RAW = sa.OUT / "raw"
+                sa.DIGEST = sa.RAW / "digest"
+                sa.CACHE = sa.RAW / ".index.json"
+                sa.LOCK = hub / ".git" / "hub-scripts.lock"
+                sa._LOCK.path = sa.LOCK
+                sa.SOURCES = hub / "hub" / "session-sources.txt"
+                sa.PROJECTS = projects
+
+                orig_argv = sys.argv
+                try:
+                    sys.argv = ["session_archive.py"]
+                    sa.main()
+                finally:
+                    sys.argv = orig_argv
+
+                self.assertTrue((sa.RAW / f"{sid}.jsonl").exists())
+                self.assertTrue((sa.DIGEST / f"{sid}.md").exists())
+                self.assertIn("長いパスの会話テスト", (sa.DIGEST / f"{sid}.md").read_text(encoding="utf-8"))
+            finally:
+                import os
+                for rm_p in (projects, base / ("p" * 80)):
+                    rm_t = Path("\\\\?\\" + os.path.abspath(str(rm_p))) if os.name == "nt" else rm_p
+                    shutil.rmtree(rm_t, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
