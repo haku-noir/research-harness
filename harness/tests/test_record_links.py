@@ -149,6 +149,54 @@ class TestRecordLinks(unittest.TestCase):
             self.assertIn("2026-01-15_初回", exp_md)
             self.assertTrue((hub / "chats/README.md").exists())
 
+    def test_check_workstreams_sync(self):
+        rl = self.rl
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td)
+            (hub / "hub").mkdir(parents=True)
+            # 一致しているケース（導入の imp-chats は state.md に無くてよい）
+            (hub / "hub" / "workstreams.md").write_text(
+                "# 作業の一覧\n\n"
+                "| id | 種類 | 目的 | 場所 | 担う AI | セッション | 状態 |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| imp-chats | 導入 | 取り込み | - | Claude Code | - | 準備 |\n"
+                "| `impl-pilot` | 実装 | 予備実験 | /repo | Claude Code | s1 | 進行 |\n",
+                encoding="utf-8",
+            )
+            (hub / "hub" / "state.md").write_text(
+                "# 現在地\n\n## 進行中の作業\n\n"
+                "| id | 種類 | 目的 | 状態 |\n"
+                "|---|---|---|---|\n"
+                "| impl-pilot | 実装 | 予備実験 | 進行 |\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(rl.check_workstreams_sync(hub), [])
+
+            # 食い違いケース：片方欠け・余分・状態ずれ
+            (hub / "hub" / "workstreams.md").write_text(
+                "# 作業の一覧\n\n"
+                "| id | 種類 | 目的 | 場所 | 担う AI | セッション | 状態 |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| impl-pilot | 実装 | 予備実験 | /repo | Claude Code | s1 | 研究者待ち |\n"
+                "| ana-pilot | 解析 | 図作成 | /repo | Claude Code | s2 | 進行 |\n",
+                encoding="utf-8",
+            )
+            (hub / "hub" / "state.md").write_text(
+                "# 現在地\n\n## 進行中の作業\n\n"
+                "| id | 種類 | 目的 | 状態 |\n"
+                "|---|---|---|---|\n"
+                "| impl-pilot | 実装 | 予備実験 | 進行 |\n"
+                "| arg-old | 論旨 | 旧改訂 | 進行 |\n",
+                encoding="utf-8",
+            )
+            diffs = rl.check_workstreams_sync(hub)
+            self.assertEqual(len(diffs), 3)
+            joined = "\n".join(diffs)
+            self.assertIn("`ana-pilot`", joined)
+            self.assertIn("`arg-old`", joined)
+            self.assertIn("`impl-pilot`", joined)
+            self.assertIn("研究者待ち", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

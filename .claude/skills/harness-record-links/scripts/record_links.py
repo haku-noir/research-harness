@@ -541,6 +541,106 @@ def bare_path_exists(path: str) -> bool:
     return True
 
 
+def _parse_table_rows(lines):
+    """行の並びから最初に見つかった Markdown の表を (見出しの並び, データ行の並び) で返す。無ければ ([], [])。"""
+    fence = False
+    i, n = 0, len(lines)
+    while i < n:
+        s = lines[i].strip()
+        if s.startswith(("```", "~~~")):
+            fence = not fence
+            i += 1
+            continue
+        if not fence and s.startswith("|") and i + 1 < n and re.match(r"^\|[\s:|-]+\|?\s*$", lines[i + 1].strip()):
+            headers = [c.strip() for c in s.strip("|").split("|")]
+            rows = []
+            j = i + 2
+            while j < n:
+                rs = lines[j].strip()
+                if not rs.startswith("|"):
+                    break
+                rows.append([c.strip() for c in rs.strip("|").split("|")])
+                j += 1
+            return headers, rows
+        i += 1
+    return [], []
+
+
+def _col_index(headers, name, default):
+    for idx, h in enumerate(headers):
+        if h == name or h.startswith(name + "（"):
+            return idx
+    return default
+
+
+def check_workstreams_sync(hub: Path | None = None):
+    """hub/workstreams.md と hub/state.md（「進行中の作業」）の行と状態の食い違いを一覧で返す（読み取りのみ）。
+    導入の段 2 の項目（種類「導入」・imp-…）は state.md に写さない約束なので比べる対象から除く。"""
+    base = hub or HUB
+    ws_p, st_p = base / "hub" / "workstreams.md", base / "hub" / "state.md"
+    if not fs_path(ws_p).exists() or not fs_path(st_p).exists():
+        return []
+    try:
+        ws_text = fs_path(ws_p).read_text(encoding="utf-8-sig")
+        st_text = fs_path(st_p).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return []
+
+    ws_h, ws_rows = _parse_table_rows(ws_text.splitlines())
+    if not ws_h:
+        return []
+    ws_id_i = _col_index(ws_h, "id", 0)
+    ws_kind_i = _col_index(ws_h, "種類", 1)
+    ws_st_i = _col_index(ws_h, "状態", len(ws_h) - 1)
+    ws = {}
+    for r in ws_rows:
+        if len(r) <= max(ws_id_i, ws_st_i):
+            continue
+        wid = r[ws_id_i].strip("`").strip()
+        if not wid or "{{" in wid:
+            continue
+        kind = r[ws_kind_i].strip() if len(r) > ws_kind_i else ""
+        if kind == "導入" or wid.startswith("imp-"):
+            continue
+        ws[wid] = r[ws_st_i].strip()
+
+    # hub/state.md の「## 進行中の作業」節だけを取り出して表を読む
+    st_lines = st_text.splitlines()
+    sec_lines, in_sec = [], False
+    for line in st_lines:
+        if line.startswith("## "):
+            if in_sec:
+                break
+            if line.strip() == "## 進行中の作業":
+                in_sec = True
+                continue
+        elif in_sec:
+            sec_lines.append(line)
+    st_h, st_rows = _parse_table_rows(sec_lines)
+    if not st_h:
+        return []
+    st_id_i = _col_index(st_h, "id", 0)
+    st_st_i = _col_index(st_h, "状態", len(st_h) - 1)
+    st = {}
+    for r in st_rows:
+        if len(r) <= max(st_id_i, st_st_i):
+            continue
+        wid = r[st_id_i].strip("`").strip()
+        if not wid or "{{" in wid:
+            continue
+        st[wid] = r[st_st_i].strip()
+
+    diffs = []
+    for wid in sorted(set(ws) | set(st)):
+        if wid not in st:
+            diffs.append(f"`{wid}`：`hub/workstreams.md` にあるが `hub/state.md` に無い（状態：{ws[wid]}）")
+        elif wid not in ws:
+            diffs.append(f"`{wid}`：`hub/state.md` にあるが `hub/workstreams.md` に無い（状態：{st[wid]}）")
+        elif ws[wid] != st[wid]:
+            diffs.append(f"`{wid}`：状態が食い違っている（`workstreams.md`：{ws[wid]} ／ `state.md`：{st[wid]}）")
+    return diffs
+
+
 def main_hub_of_worktree():
     return _main_hub_of_worktree(HUB)
 
@@ -793,6 +893,8 @@ def _main():
             continue
         unlinked.append(n)
 
+    ws_diffs = check_workstreams_sync()
+
     if check:
         print(f"切れたリンク：{len(broken)}")
         for b in broken:
@@ -800,6 +902,9 @@ def _main():
         print(f"相談の記録につながっていない文字起こし：{len(unlinked)}")
         for n in unlinked:
             print("  ", n)
+        print(f"作業一覧と現在地の食い違い：{len(ws_diffs)}")
+        for d in ws_diffs:
+            print("  ", d)
         if unreadable:
             print(f"読めなかったファイル（UTF-8 でない、または開けない）：{len(set(unreadable))}")
             for n in sorted(set(unreadable)):
@@ -892,6 +997,10 @@ def _main():
         L += ["## 相談の記録につながっていない文字起こし", "",
               "どの相談の記録にも書かれていない文字起こし。`harness-meeting-record` でつなぐ。相談ではないものは、文字起こしの冒頭の「相談の記録」の行を「なし」にする。", ""]
         L += [f"- [{nodes[n]['label']}]({link_to(links_md.parent, nodes[n]['path'])})" for n in unlinked] + [""]
+    if ws_diffs:
+        L += ["## 作業一覧と現在地の食い違い", "",
+              "`hub/workstreams.md` と `hub/state.md` の「進行中の作業」の表がそろっていない。統括がそろえる（導入の段 2 の `imp-…` は除く）。", ""]
+        L += [f"- {d}" for d in ws_diffs] + [""]
     for kind in KIND_ORDER:
         ns = [n for n, v in nodes.items() if v["kind"] == kind and (out_edges[n] or in_edges[n])]
         if not ns:
@@ -909,10 +1018,11 @@ def _main():
     try_write(links_md, "\n".join(L).rstrip() + "\n", bom_ok=False)  # すべてをスクリプトが作る一覧
     if not hook:
         n_edges = sum(len(d) for d in out_edges.values())
+        ws_msg = f"、作業一覧と現在地の食い違い {len(ws_diffs)} 件" if ws_diffs else ""
         print(f"記録 {len(nodes)} 件、リンク {n_edges} 本。切れたリンク {len(broken)} 件、"
               f"相談の記録につながっていない文字起こし {len(unlinked)} 件、"
               f"読めなかったファイル {len(set(unreadable))} 件、囲みが崩れている記録 {len(broken_blocks)} 件、"
-              f"書けなかったファイル {len(unwritable)} 件（records/links.md）")
+              f"書けなかったファイル {len(unwritable)} 件{ws_msg}（records/links.md）")
         if unwritable:
             print("次のファイルは書けなかった（ほかのファイルは続けた。直せば、次に動かしたときに書かれる）：")
             for n, why in unwritable:
