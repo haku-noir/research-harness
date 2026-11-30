@@ -54,22 +54,43 @@ if sys.version_info < (3, 10):
         sys.exit(0)
     sys.exit("record_links: Python 3.10 以降が要る（いまは %d.%d）" % sys.version_info[:2])
 
-import atexit
 import os
 import re
-import secrets
-import stat
 import subprocess
-import time
 from pathlib import Path
 from urllib.parse import unquote
 
 HUB = Path(__file__).resolve().parents[4]
+_SCRIPTS_DIR = str(HUB / "harness" / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+_keep_bc, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+try:
+    from hub_common import (
+        CONFLICT_RX,
+        STALE_SEC,
+        SUMMARY_FILE_RX,
+        TEMP_RX,
+        TEMP_STALE_SEC,
+        HubLock,
+        clean_temps,
+        conflict_ok,
+        fs_path,
+        keep_mode,
+        main_hub_by_git_file as _main_hub_by_git_file,
+        main_hub_of_worktree as _main_hub_of_worktree,
+        make_temp,
+        replace,
+        same_text,
+        write_target,
+        write_text as write_file,
+    )
+finally:
+    sys.dont_write_bytecode = _keep_bc
+
 # 会話の記録のスクリプトと共有するロック。git の中（.git/）に置く（git に入らず、目にも触れない）
 LOCK = (HUB / ".git" / "hub-scripts.lock") if (HUB / ".git").is_dir() else (HUB / "records" / ".hub-scripts.lock")
-# これより古いロックは、止められた実行が残したものとして外す。会話の終わりのフックは 60 秒ほどで止められ、
-# 手で動かした長い実行は（どちらのスクリプトも）20 秒ごとにロックの時刻を新しくする（keep_lock）ので、これより古いものは確かに止まっている
-STALE_SEC = 90
+_LOCK = HubLock(LOCK, STALE_SEC)
 # 会話の要約の「決まったこと」などの印（同じ秒が重なったときの -2 なども）
 ANCHOR_ID_RX = re.compile(r"^[a-z]{1,3}-\d{8}-\d{6}(?:-\d+)?$")
 # リンクの先。<…> で囲まないときは、一段までの対になった括弧を含めてよい（../2026-01-18_D(1)/README.md）。
@@ -92,13 +113,8 @@ HEAD = "## この記録を指しているもの（自動）"
 GENERATED = {"records/links.md", "chats/README.md", "records/sessions/README.md"}
 NO_MEETING_RX = re.compile(r"^- 相談の記録：\s*なし", re.M)
 KIND_ORDER = ["相談", "実験", "会話", "決定", "論旨", "文字起こし", "経緯", "指示書・報告", "記録"]
-# git のマージがぶつかったときに入る印の行
-CONFLICT_RX = re.compile(r"^(?:<<<<<<< |>>>>>>> |\|\|\|\|\|\|\| ).*$|^=======[ \t]*$")
 # ひな形の書きかけ（1 行の {{…}}）。中に「{」「}」を含めない（閉じていない「{{」が長い行に並んでも、行の終わりまで読み直さないため）
 PLACEHOLDER_RX = re.compile(r"\{\{[^{}\n]*\}\}")
-# このスクリプトと会話の記録のスクリプトが作る一時ファイルの名前（make_temp）
-TEMP_RX = re.compile(r"^\.t(?:[0-9a-f]{2}|[0-9a-f]{8})\.tmp$")
-TEMP_STALE_SEC = 600  # これより古い一時ファイルは、止められた実行が残したもの
 # 会話の要約の冒頭の囲み（harness-session-archive が書く）の印
 AUTO_START_RX = re.compile(r"^<!-- auto:start[^>\n]*-->[ \t]*$")
 AUTO_END_RX = re.compile(r"^<!-- auto:end -->[ \t]*$")
@@ -148,24 +164,6 @@ def mask_comments(text: str) -> str:
 
 # このスクリプトが囲みの中に書く行の形（「- 相談：…」など）
 GENERATED_LINE_RX = re.compile(r"^- (?:%s)：|^- （まだ無い）[ \t]*$" % "|".join(map(re.escape, KIND_ORDER)))
-
-
-def conflict_ok(marks) -> bool:
-    """囲みの中にある、git のぶつかりの印の行が、組（<<<<<<< 〜 [||||||| 〜] ======= 〜 >>>>>>>）としてそろっているか。
-    そろっていなければ、ぶつかった所が囲みの外まで続いている（人の書いた行を含むかもしれない）。"""
-    st = 0  # 0：組の外、1：<<<<<<< の後、2：||||||| の後、3：======= の後
-    for m in marks:
-        if m.startswith("<<<<<<< ") and st == 0:
-            st = 1
-        elif m.startswith("||||||| ") and st == 1:
-            st = 2
-        elif m.rstrip() == "=======" and st in (1, 2):
-            st = 3
-        elif m.startswith(">>>>>>> ") and st == 3:
-            st = 0
-        else:
-            return False
-    return st == 0
 
 
 _analyzed = {}  # 本文 -> analyze の結果（一回の実行の中で、同じ本文を何度も調べないため）
@@ -321,9 +319,10 @@ def collect_nodes():
         add(p, "相談", [p.parent.name], p.parent.name, True)
     for p in sorted((HUB / "records" / "experiments").glob("*/README.md")):
         add(p, "実験", [p.parent.name], p.parent.name, True)
-    for p in sorted((HUB / "records" / "sessions").glob("2*_*.md")):
-        sid8 = p.stem.split("_")[-1]
-        add(p, "会話", [p.name, sid8], p.stem, True)
+    for p in sorted((HUB / "records" / "sessions").glob("*.md")):
+        m = SUMMARY_FILE_RX.match(p.name)
+        if m:
+            add(p, "会話", [p.name, m.group(2)], p.stem, True)
     for p in sorted((HUB / "records" / "history").glob("*.md")):
         add(p, "経緯", [p.name], p.stem, True)
     dec = HUB / "hub" / "decisions.md"
@@ -348,12 +347,13 @@ def collect_nodes():
 def read(p: Path):
     """UTF-8 で読む。読めない字があれば置き換えて読む。開けなければ None。
     どちらのときも読めなかったファイルとして知らせ、そのファイルには書き込まない（中身を消さないため）。"""
+    fp = fs_path(p)
     try:
-        return p.read_text(encoding="utf-8-sig")
+        return fp.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         unreadable.append(rel(p))
         try:
-            return p.read_text(encoding="utf-8", errors="replace")
+            return fp.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return None
     except OSError:
@@ -398,7 +398,7 @@ def exists(p: Path) -> bool:
     k = str(p)
     e = _exists.get(k)
     if e is None:
-        e = _exists[k] = os.path.exists(k)
+        e = _exists[k] = os.path.exists(str(fs_path(p)))
     return e
 
 
@@ -503,96 +503,6 @@ def mask_placeholders(text: str) -> str:
     return PLACEHOLDER_RX.sub(lambda m: " " * len(m.group(0)), text)
 
 
-def same_text(p: Path, text: str, bom_ok=True) -> bool:
-    """いまのファイルの中身が text と同じか（改行の種類は問わない）。BOM の有無は、bom_ok のときだけ問わない
-    （すべてをスクリプトが作る一覧では、BOM が付いたら書き直す。人の書いた記録は、BOM だけでは書き直さない）。"""
-    try:
-        return p.read_text(encoding="utf-8-sig" if bom_ok else "utf-8") == text
-    except (OSError, UnicodeDecodeError):
-        return False
-
-
-def make_temp(d: Path):
-    """d の中に一時ファイルを作って開く。戻り値：(fd, パス)。
-    名前は短く（.t と英数字 2 字と .tmp）、書く先の名前によらない。書く先のパスが長さの上限（Windows）に収まっていれば、
-    一時ファイルのパスも収まるように。.gitignore の「.*.tmp」に当たる。"""
-    for i in range(80):
-        tmp = d / f".t{secrets.token_hex(1 if i < 64 else 4)}.tmp"
-        try:
-            fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0), 0o666)
-        except FileExistsError:
-            continue  # 同じ名前の一時ファイルがある（同時に動いた実行か、止められた実行の残り）
-        return fd, str(tmp)
-    raise FileExistsError("一時ファイルを作れない（同じ名前の一時ファイルが多すぎる）")
-
-
-def write_target(p: Path) -> Path:
-    """一時ファイルから入れ替える先。シンボリックリンクなら、リンクを残して先のファイルを書く（リンクをふつうのファイルに
-    置き換えないため）。書き込めないファイル（読み取り専用など）は、どの OS でも PermissionError（入れ替えれば書けてしまう
-    OS でも、書かないと決めたものを書き換えないため。Windows では、入れ替えのやり直しで待たないため）。"""
-    if os.path.islink(p):
-        p = Path(os.path.realpath(p))
-    if p.exists() and not os.access(p, os.W_OK):
-        raise PermissionError("読み取り専用")
-    return p
-
-
-def keep_mode(tmp, p: Path):
-    """入れ替える前に、いまのファイルの許可の設定（実行の可否など）を一時ファイルに写す。できなければそのまま。"""
-    try:
-        os.chmod(tmp, stat.S_IMODE(os.stat(p).st_mode))
-    except OSError:
-        pass
-
-
-def clean_temps(dirs):
-    """止められた実行が残した一時ファイル（make_temp の名前で、TEMP_STALE_SEC より古いもの）を消す。ほかのファイルは触らない。
-    ロックを取った後に呼ぶ（そのときに一時ファイルを書いている実行は無い）。時刻は、書き換えと作成（Windows）・属性の変更
-    （ほかの OS）の新しい方で見る（写した一時ファイルは、元のファイルの時刻を受け継ぐため）。消せなくても続ける。"""
-    now = time.time()
-    for d in dirs:
-        try:
-            entries = list(os.scandir(d))
-        except OSError:
-            continue
-        for e in entries:
-            if not TEMP_RX.match(e.name):
-                continue
-            try:
-                st = e.stat(follow_symlinks=False)
-                if stat.S_ISREG(st.st_mode) and now - max(st.st_mtime, st.st_ctime) > TEMP_STALE_SEC:
-                    os.unlink(e.path)
-            except OSError:
-                pass
-
-
-def write_file(p: Path, text: str, bom_ok=True):
-    """LF で、一時ファイルに書いてから入れ替える。中身が変わらなければ書かない（core.autocrlf=true で、
-    中身の同じファイルが変更として出ないように）。書けなければ OSError（呼ぶ側で、ほかのファイルを続ける）。
-    UTF-8 で書けない字（対になっていないサロゲート）は「?」に置き換える（一つの字のせいで書けなくならないように）。
-    bom_ok が偽なら（すべてをスクリプトが作る一覧）、BOM が付いていれば、中身が同じでも BOM を外して書き直す。"""
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        text = text.encode("utf-8", "replace").decode("utf-8")
-    p = write_target(p)
-    if same_text(p, text, bom_ok):
-        return
-    p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = make_temp(p.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(text)
-        keep_mode(tmp, p)
-        replace(tmp, p)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-
-
 def try_write(p: Path, text: str, bom_ok=True) -> bool:
     """書く。書けなければ知らせるために残して False（一つのファイルのせいで全体を止めない）。"""
     try:
@@ -616,8 +526,9 @@ def bare_path_exists(path: str) -> bool:
         if (cur / part).exists():
             cur = cur / part
             continue
-        if not part[0].isascii():
-            return True  # 実在するフォルダの後ろに、日本語や全角の括弧の説明が続いている
+        if (k == len(parts) - 1 and cur.is_dir() and not re.search(r"\.[A-Za-z0-9]{1,6}$", part)
+                and ("\u3040" <= part[0] <= "\u309f" or part[0] in "（「『【［〈《〔・：；？！〜～ー—")):
+            return True  # 実在するフォルダの後ろに、ひらがなや全角記号の説明が続いている（例：records/meetings/（未作成）、records/meetings/の記録）
         try:
             names = [c.name for c in cur.iterdir()]
         except OSError:
@@ -631,105 +542,31 @@ def bare_path_exists(path: str) -> bool:
 
 
 def main_hub_of_worktree():
-    """ハブのワークツリーの中で動いているなら、元のハブのフォルダを返す（そうでなければ None）。"""
-    try:
-        r = subprocess.run(["git", "-C", str(HUB), "rev-parse", "--absolute-git-dir", "--git-common-dir"],
-                           capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return main_hub_by_git_file()
-    lines = r.stdout.split("\n")
-    if r.returncode != 0 or len(lines) < 2 or not lines[1].strip():
-        return main_hub_by_git_file()
-    git_dir = Path(lines[0].strip()).resolve()
-    common = Path(lines[1].strip())
-    common = (common if common.is_absolute() else HUB / common).resolve()
-    return common.parent if git_dir != common else None
+    return _main_hub_of_worktree(HUB)
 
 
 def main_hub_by_git_file():
-    """git が動かないとき：ワークツリーでは .git がファイル（gitdir: <元>/.git/worktrees/<名前>）。分からなければ、何も書かない側に倒す。"""
-    g = HUB / ".git"
-    if not g.is_file():
-        return None
-    try:
-        line = g.read_text(encoding="utf-8").strip()
-    except OSError:
-        return HUB
-    if not line.startswith("gitdir:"):
-        return HUB
-    gd = Path(line.split(":", 1)[1].strip())
-    gd = (gd if gd.is_absolute() else HUB / gd).resolve()
-    return gd.parents[2] if gd.parent.name == "worktrees" and len(gd.parents) > 2 else HUB
-
-
-def replace(tmp, path):
-    for i in range(10):  # Windows では、ほかのプログラムが一瞬開いていると失敗するので、数回やり直す
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if i == 9:
-                raise
-            time.sleep(0.2)
+    return _main_hub_by_git_file(HUB)
 
 
 def acquire_lock(wait=120):
-    """同時に動いた別の会話のフックや、会話の記録のスクリプトと、順番に動くためのロック。
-    止められた実行が残したもの（STALE_SEC より古い）は外す。長く動くあいだは keep_lock で時刻を新しくする。"""
-    LOCK.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.time() + wait
-    while True:
-        try:
-            fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.write(fd, str(os.getpid()).encode("ascii"))
-            os.close(fd)
-            atexit.register(release_lock)
-            return True
-        except FileExistsError:
-            try:
-                if time.time() - LOCK.stat().st_mtime > STALE_SEC:
-                    owner = lock_owner()
-                    # 外す直前に、もう一度古さと中身を確かめる（同時に待っていた別の実行が、古いロックを外して
-                    # 新しく取ったロックを、こちらが外さないように）
-                    if time.time() - LOCK.stat().st_mtime > STALE_SEC and lock_owner() == owner:
-                        LOCK.unlink(missing_ok=True)
-                        continue
-            except OSError:
-                pass
-            if time.time() > deadline:
-                return False
-            time.sleep(0.2)
+    _LOCK.path = LOCK
+    return _LOCK.acquire(wait)
 
 
 def lock_owner():
-    """ロックに書かれた、取った実行のプロセスの番号（字のまま）。読めなければ None。"""
-    try:
-        return LOCK.read_text(encoding="ascii", errors="replace").strip()
-    except OSError:
-        return None
+    _LOCK.path = LOCK
+    return _LOCK.owner()
 
 
 def release_lock():
-    """ロックを外す。中身がこの実行のプロセスの番号のときだけ（古いとして外された後に、別の実行が取ったロックを消さないため）。"""
-    try:
-        if lock_owner() == str(os.getpid()):
-            LOCK.unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
-_last_touch = [0.0]
+    _LOCK.path = LOCK
+    _LOCK.release()
 
 
 def keep_lock():
-    """長く動くとき（記録の多いハブを手で作り直すとき）、ロックが古いものと見なされないように、ときどき時刻を新しくする。"""
-    now = time.time()
-    if now - _last_touch[0] > 20:
-        try:
-            os.utime(LOCK)
-        except OSError:
-            pass
-        _last_touch[0] = now
+    _LOCK.path = LOCK
+    _LOCK.keep()
 
 
 _relpaths = {}  # (元のフォルダ, 先) -> 相対パス（一回の実行の中で覚えておく）
@@ -764,6 +601,14 @@ def link_to(src_dir: Path, dst: Path, anchor=None) -> str:
 
 
 def main():
+    try:
+        _main()
+    finally:
+        if _LOCK.held:
+            release_lock()
+
+
+def _main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # 書けない字（対になっていないサロゲート）は置き換える
     hook, check = "--hook" in sys.argv, "--check" in sys.argv
