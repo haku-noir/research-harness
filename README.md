@@ -61,6 +61,7 @@ INSTALL.md                導入の手順（Claude が従う）
 harness/base-rules.md     既定の決まり（研究ごとに hub/rules.md で上書きできる）
 harness/flow.md           研究の進め方の全体
 harness/claude-code-notes.md  Claude Code のアプリ（デスクトップ版・CLI）ごとの操作の補足
+harness/multi-pc.md       二つの PC で同じハブを行き来するときの手順と約束
 harness/other-ai.md       Claude Code 以外の AI で導入するときに読む、読み替えの材料
 harness/roles/            統括の手引きと、作業の種類ごとの手引き（統括と作業の会話が読む）
 harness/scripts/          各スキルが共通で使う補助スクリプト（ロック、安全な書き込み、長パス対応など）
@@ -91,22 +92,7 @@ slides/                   発表資料
 
 コードやデータは、今までどおり別のリポジトリや別のフォルダに置きます。ハブは場所を記録し、作業セッションをそこで動かします。
 
-二つの PC で、同じハブを git で行き来することもできます。
-
-- 行き来には、非公開のリモートを使います（`harness-install` の 3）。push は研究者の指示があるときだけです。初めては `git push -u origin main`、次からは `git push`。取り込んだ履歴の `archive/<名前>/…` のブランチ、ハブのワークツリーのブランチ、見せた版のタグ（`<論文の id>/review-v<版>` など）も送るときは、`git push origin --all` と `git push origin --tags`。
-- 別の PC で複製したハブでは、`archive/<名前>/…` のブランチは `origin/archive/<名前>/…` としてだけあります。取り込む前の履歴は `git log origin/archive/<名前>/<ブランチ>` で見ます（手元のブランチにするなら `git branch archive/<名前>/<ブランチ> origin/archive/<名前>/<ブランチ>`）。
-- 自動で作る一覧（`records/sessions/README.md`、`records/links.md`、`chats/README.md`）は、`.gitattributes` の `merge=union` で両方の PC の行を残してマージし、次にスクリプトが動いたときに作り直します。
-- もう一方の PC の変更を取り込むとき（マージも研究者の指示で）は、`git fetch origin` と `git merge --no-commit origin/main` の後、コミットの前に、会話の記録とリンクのスクリプトを動かします。
-
-  ```
-  python -X utf8 .claude/skills/harness-session-archive/scripts/session_archive.py
-  python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py
-  ```
-
-  スクリプトが書く囲みの中に、git の衝突の印（`<<<<<<<` から `>>>>>>>` まで）がそろって入っていれば、その囲みを作り直します。衝突が囲みの印の外まで続いていれば、またはマージで会話の要約の冒頭の囲みが二重になっていれば、その記録は「崩れている」と出るので、先に手で直します。コミットの説明は `CLAUDE.md` の形で書きます。
-- `.gitattributes` で、`.md`・`.py`・`.txt`・`.json` のファイルと、`.gitignore`・`.gitattributes` を LF にそろえます。前の版のスクリプトでは、`.gitignore` が CRLF だと、無いリンクの先が git の外とみなされ、切れたリンクが出なかったためです。新しく複製した作業コピーでは、どの OS でも LF になります。前からある作業コピーのファイルは、書き直されるか取り出し直されるまで、もとの改行のまま残ります。いまのスクリプトはどちらの改行も読むので、困りません。前からあるハブでは、ひな形の更新でこの設定が入ります。更新の後に `git status` で二つが変更として出たときだけ、`git add --renormalize .gitignore .gitattributes` を行い、`record_links.py --check` を動かし直します（`INSTALL.md` の 2-5）。
-- 別の PC で複製し直したときに入れ直す設定は、`INSTALL.md` の 1-3 の「別の PC でハブを複製し直したとき」にあります。
-- PC ごとに違うパスは、両方の PC の分を PC の名前を付けて並べます。`hub/profile.md` の「場所」、`hub/workstreams.md` の「場所」の欄、`hub/session-sources.txt` は git で両方の PC に渡るためです。`hub/session-sources.txt` のもう一方の PC の行は、この PC ではどの会話にも当たりません。PC の名前は、研究者が PC ごとに一度だけ付け、`hub/profile.md` の「場所」に書きます。会話は、開かれたハブのパスがどの PC のものと合うかで、自分の PC を知ります。二つの PC のハブのパスが同じなら、どの PC かを研究者に聞きます。コードのリポジトリの `CLAUDE.local.md` は git に入らないので、PC ごとに置きます。指示書のパスは、書いた PC のものです（`INSTALL.md` の 1-3 の「別の PC でハブを複製し直したとき」の 5）。
+二つの PC で同じハブを非公開のリモート経由で行き来することもできます。別の PC での再設定、PC ごとに違うパスの書き方、マージ前のスクリプト実行、`archive/` ブランチと改行の扱いは [harness/multi-pc.md](harness/multi-pc.md) にまとめています。
 
 ## 研究に合わせて直す
 
