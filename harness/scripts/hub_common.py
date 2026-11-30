@@ -240,16 +240,17 @@ class HubLock:
     def owner(self):
         """ロックに書かれた、取った実行のプロセスの番号（字のまま）。読めなければ None。"""
         try:
-            return self.path.read_text(encoding="ascii", errors="replace").strip()
+            return fs_path(self.path).read_text(encoding="ascii", errors="replace").strip()
         except OSError:
             return None
 
     def acquire(self, wait: float = 120) -> bool:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lp = fs_path(self.path)
+        lp.parent.mkdir(parents=True, exist_ok=True)
         deadline = time.time() + wait
         while True:
             try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                fd = os.open(lp, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 os.write(fd, str(os.getpid()).encode("ascii"))
                 os.close(fd)
                 self.held = True
@@ -259,12 +260,12 @@ class HubLock:
                 return True
             except FileExistsError:
                 try:
-                    if time.time() - self.path.stat().st_mtime > self.stale_sec:
+                    if time.time() - lp.stat().st_mtime > self.stale_sec:
                         own = self.owner()
                         # 外す直前に、もう一度古さと中身を確かめる（同時に待っていた別の実行が、古いロックを外して
                         # 新しく取ったロックを、こちらが外さないように）
-                        if time.time() - self.path.stat().st_mtime > self.stale_sec and self.owner() == own:
-                            self.path.unlink(missing_ok=True)
+                        if time.time() - lp.stat().st_mtime > self.stale_sec and self.owner() == own:
+                            lp.unlink(missing_ok=True)
                             continue
                 except OSError:
                     pass
@@ -276,7 +277,7 @@ class HubLock:
         """ロックを外す。中身がこの実行のプロセスの番号のときだけ（古いとして外された後に、別の実行が取ったロックを消さないため）。"""
         try:
             if self.owner() == str(os.getpid()):
-                self.path.unlink(missing_ok=True)
+                fs_path(self.path).unlink(missing_ok=True)
         except OSError:
             pass
         self.held = False
@@ -288,7 +289,7 @@ class HubLock:
         now = time.time()
         if now - self._last_touch > 20:
             try:
-                os.utime(self.path)
+                os.utime(fs_path(self.path))
             except OSError:
                 pass
             self._last_touch = now

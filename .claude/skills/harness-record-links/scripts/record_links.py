@@ -523,14 +523,14 @@ def bare_path_exists(path: str) -> bool:
     cur = HUB
     parts = [x for x in path.split("/") if x]
     for k, part in enumerate(parts):
-        if (cur / part).exists():
+        if fs_path(cur / part).exists():
             cur = cur / part
             continue
-        if (k == len(parts) - 1 and cur.is_dir() and not re.search(r"\.[A-Za-z0-9]{1,6}$", part)
+        if (k == len(parts) - 1 and fs_path(cur).is_dir() and not re.search(r"\.[A-Za-z0-9]{1,6}$", part)
                 and ("\u3040" <= part[0] <= "\u309f" or part[0] in "（「『【［〈《〔・：；？！〜～ー—")):
             return True  # 実在するフォルダの後ろに、ひらがなや全角記号の説明が続いている（例：records/meetings/（未作成）、records/meetings/の記録）
         try:
-            names = [c.name for c in cur.iterdir()]
+            names = [c.name for c in fs_path(cur).iterdir()]
         except OSError:
             return False
         if k == len(parts) - 1 and any(n.startswith(part) and len(n) > len(part)
@@ -834,7 +834,7 @@ def _main():
             continue  # 読めなかったファイルには書き込まない（字を置き換えたまま書き戻さないため）
         p = v["path"]
         text = read(p)
-        if text is None or rel(p) in unreadable or not p.exists():
+        if text is None or rel(p) in unreadable or not fs_path(p).exists():
             continue  # 開けない、または途中で名前が変わった・消えたファイルには書き込まない（中身を消したり、写しを作ったりしないため）
         items = [(s, a) for s, a in in_edges[n].items()]
         body = grouped(items, p.parent, True) or ["- （まだ無い）"]

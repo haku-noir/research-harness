@@ -172,14 +172,15 @@ def redact(t: str) -> str:
 
 def load_sources():
     dirs, excludes = [], []
-    if not SOURCES.exists():
+    sp = fs_path(SOURCES)
+    if not sp.exists():
         return [str(HUB)], []
     # BOM 付きでも読めるように utf-8-sig。「#」は、行の最初の（空白でない）字のときだけ注釈とする
     # （パスの中の「 #」（…\My Research #2\code）で切らないため）
     try:
-        src = SOURCES.read_text(encoding="utf-8-sig")
+        src = sp.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:  # 別の文字コードで保存された（説明の行が化けても、パスの行は読める）
-        src = SOURCES.read_text(encoding="utf-8", errors="replace")
+        src = sp.read_text(encoding="utf-8", errors="replace")
     for line in src.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -209,10 +210,12 @@ def mtime(f: Path) -> float:
 
 
 def candidate_files(dirs, extra=()):
-    """会話のファイル。Claude Code のフォルダにあるものを優先し、消えたもの（既定で 30 日）はハブに写した生の記録を使う。
+    """会話のファイルと、走査でエラーが起きなかったか (ファイル一覧, scan_ok)。
+    Claude Code のフォルダにあるものを優先し、消えたもの（既定で 30 日）はハブに写した生の記録を使う。
     extra は、名前によらずに探すフォルダ（フックの標準入力の transcript_path があるフォルダ）。"""
     files = {}
     folders = []
+    scan_ok = True
     if fs_path(PROJECTS).exists():
         encs = [fold_name(encode(d)) for d in dirs]  # Windows ではフォルダの名前の大文字・小文字がそろわないことがある
         try:
@@ -221,6 +224,7 @@ def candidate_files(dirs, extra=()):
                        and fs_path(p).is_dir()]
         except OSError:
             folders = []
+            scan_ok = False
     seen = {norm(str(p)) for p in folders}
     for p in extra:
         np = norm(str(p))
@@ -231,15 +235,19 @@ def candidate_files(dirs, extra=()):
         try:
             found = [Path(strip_long_prefix(str(f))) for f in fs_path(p).glob("*.jsonl")]
         except OSError:
+            scan_ok = False
             continue
         for f in found:
             old = files.get(f.stem)  # 同じ会話が二つのフォルダにあれば、新しい方を使う
             if old is None or mtime(f) > mtime(old):
                 files[f.stem] = f
     if fs_path(RAW).exists():
-        for f in fs_path(RAW).glob("*.jsonl"):
-            files.setdefault(f.stem, Path(strip_long_prefix(str(f))))
-    return list(files.values())
+        try:
+            for f in fs_path(RAW).glob("*.jsonl"):
+                files.setdefault(f.stem, Path(strip_long_prefix(str(f))))
+        except OSError:
+            scan_ok = False
+    return list(files.values()), scan_ok
 
 
 def hook_transcript_dir(data: str):
@@ -1113,7 +1121,7 @@ def copy_file(src: Path, dst: Path):
 
 def load_cache():
     try:
-        c = json.loads(CACHE.read_text(encoding="utf-8"))
+        c = json.loads(fs_path(CACHE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}  # 無い、または壊れている：すべてを読み直す
     if not isinstance(c, dict):
@@ -1162,7 +1170,7 @@ def other_rows(sessions, excludes, seen8, seen_ids, used, skipped):
     cur8 = {s["id"][:8] for s in sessions}
     prev, linkless = {}, {}
     idx = OUT / "README.md"
-    for line in ((read_or_none(idx) or "").splitlines() if idx.exists() else []):
+    for line in ((read_or_none(idx) or "").splitlines() if fs_path(idx).exists() else []):
         m = ROW_RX.match(line)
         if m and UNREADABLE_STATE not in line:  # 読めなかった行は、ファイルから作り直す（直っているかもしれないため）
             # 最後の欄（要約した範囲）と、それより前。欄の中に「|」は無い（題の「|」は「／」に置き換えてある）
@@ -1177,7 +1185,7 @@ def other_rows(sessions, excludes, seen8, seen_ids, used, skipped):
     out = []
     on_disk8 = set()
     file_ids = {}  # ID の先頭 8 文字 -> 要約のファイルの囲みにある会話の ID
-    for p in sorted(OUT.glob("*.md")):
+    for p in sorted(Path(strip_long_prefix(str(x))) for x in fs_path(OUT).glob("*.md")):
         m = SUMMARY_FILE_RX.match(p.name)
         if not m:
             continue
@@ -1271,7 +1279,7 @@ def _main():
     # （控えはあれば読む）
     if not a.list:
         for d in (OUT, RAW, DIGEST):
-            d.mkdir(parents=True, exist_ok=True)
+            fs_path(d).mkdir(parents=True, exist_ok=True)
         # フックからは長く待たない（持ち時間が短いため）。毎回すべてを照らし直すので、次の実行で追いつく
         if not acquire_lock(20 if a.hook else 120):
             if not a.hook:
@@ -1279,7 +1287,7 @@ def _main():
             return
         clean_temps((OUT, RAW, DIGEST))  # 止められた実行が残した一時ファイル
     cache = load_cache()
-    raw_dir = RAW.resolve()
+    raw_dir_norm = norm(str(RAW))
     saving = {"n": 0, "t": time.time(), "err": None}  # 前に控えを書いてから読み直した数と時刻、書けなかった理由
 
     def save_cache(final=False):
@@ -1317,7 +1325,7 @@ def _main():
         # ときのものを控えに残し、その後は変えない（ハブの写しの作られた時刻は、写した時刻なので使わない）
         b = c.get("birth") if c else None
         known = isinstance(b, (int, float)) and not isinstance(b, bool)
-        birth = b if known else (birth_time(st) if norm(str(f.parent)) != norm(str(raw_dir)) else None)
+        birth = b if known else (birth_time(st) if norm(str(f.parent)) != raw_dir_norm else None)
 
         def with_birth(e):
             if birth is not None:
@@ -1356,7 +1364,7 @@ def _main():
     seen8 = set()  # この PC にある会話の記録（対象の外のものも含む）の、ID の先頭 8 文字
     seen_ids = set()  # 同じく、会話の ID
     failed = []  # 読めなかった・写せなかった会話の記録（ほかの会話は続ける）
-    cand = candidate_files(dirs, extra)
+    cand, scan_ok = candidate_files(dirs, extra)
     for f in cand:
         keep_lock()
         if not a.list:  # 一覧だけのときは写さないので、控えも書かない（写さないまま控えに載ると、次に写し直さないため）
@@ -1379,7 +1387,7 @@ def _main():
         # 読み直したときのほか、写しが消えていたときも写す（キャッシュがあって読み直さないと、写しが戻らないため）
         if not a.list and (s["parsed"] is not None or not fs_path(RAW / f.name).exists()):
             try:
-                if norm(str(f.parent)) != norm(str(raw_dir)):
+                if norm(str(f.parent)) != raw_dir_norm:
                     copy_file(f, RAW / f.name)
             except Exception as e:
                 if sid in cache:
@@ -1504,7 +1512,7 @@ def _main():
         zone = zone_text(x[1] for x in s["own"])
         own_sig = hashlib.sha1(("\n".join(f"{k} {a_} {b_}" for k, a_, b_ in runs_of[s["id"]]) + "|" +
                                 (parent["file"] if parent else "") + "|" + zone).encode("utf-8", "replace")).hexdigest()
-        if s.get("changed") or not dg.exists() or cache[s["id"]].get("own_sig") != own_sig:
+        if s.get("changed") or not fs_path(dg).exists() or cache[s["id"]].get("own_sig") != own_sig:
             saving["n"] += 1
             try:
                 p = s["parsed"] or parse(s["path"])
@@ -1518,7 +1526,7 @@ def _main():
         out = OUT / r["file"]
         block = auto_block(s, r, parent, commits_of.get(s["id"], []))
         text = None
-        if out.exists():
+        if fs_path(out).exists():
             text = read_or_none(out)
             if text is None:
                 # 読めない要約（UTF-8 でない、開けない）は書き換えず、ほかの会話を続ける
@@ -1604,8 +1612,8 @@ def _main():
         write_text(OUT / "README.md", "\n".join(idx) + "\n", bom_ok=False)  # すべてをスクリプトが作る一覧
     except OSError:
         skipped.append(("README.md", "書けなかった（次の実行でやり直す）"))
-    if PROJECTS.exists():
-        # すでに存在しない会話や「!」で除いた会話の古い控えを片づける（.index.json の肥大化を防ぐ）
+    if scan_ok and fs_path(PROJECTS).exists():
+        # 走査エラーが無かったときだけ、存在しない会話や「!」で除いた会話の古い控えを片づける（birth を誤って消さないため）
         for k in list(cache):
             if k != "_v" and (k not in seen_ids or any(k.startswith(x) for x in excludes)):
                 cache.pop(k, None)
