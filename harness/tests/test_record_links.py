@@ -306,7 +306,8 @@ class TestRecordLinks(unittest.TestCase):
         rl = self.rl
         with tempfile.TemporaryDirectory() as td:
             hub = Path(td) / "h"
-            deep_dir = hub / "papers" / ("p" * 100) / ("q" * 100)
+            # Linux の /tmp/tmpXXXXXXXX でも全パス長が 260 字を超え、かつ各フォルダ名は 255 字未満に収める
+            deep_dir = hub / "papers" / ("p" * 100) / ("q" * 100) / ("r" * 60)
             target = deep_dir / "argument.md"
             self.assertGreater(len(str(target)), 260)
             try:
@@ -315,7 +316,7 @@ class TestRecordLinks(unittest.TestCase):
                     fh.write("# 論旨\n")
                 rl.HUB = hub
                 nodes = rl.collect_nodes()
-                expected_rel = f"papers/{'p' * 100}/{'q' * 100}/argument.md"
+                expected_rel = f"papers/{'p' * 100}/{'q' * 100}/{'r' * 60}/argument.md"
                 self.assertIn(expected_rel, nodes)
             finally:
                 rm_t = Path("\\\\?\\" + os.path.abspath(str(hub))) if os.name == "nt" else hub

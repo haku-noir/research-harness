@@ -302,7 +302,8 @@ class TestSessionArchive(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
             hub = base / "hub"
-            projects = base / "projects"
+            # Linux の /tmp/tmpXXXXXXXX でも全パス長が 260 字を超え、かつ enc_dir 単体名は 255 字未満に収める
+            projects = base / ("r" * 40) / "projects"
             (hub / "hub").mkdir(parents=True)
             subprocess.run(["git", "init", "-q", str(hub)], check=True)
             # 長いプロジェクト作業ディレクトリを session-sources.txt に登録
@@ -346,7 +347,7 @@ class TestSessionArchive(unittest.TestCase):
                 self.assertIn("長いパスの会話テスト", (sa.DIGEST / f"{sid}.md").read_text(encoding="utf-8"))
             finally:
                 import os
-                for rm_p in (projects, base / ("p" * 80)):
+                for rm_p in (base / ("r" * 40), base / ("p" * 80)):
                     rm_t = Path("\\\\?\\" + os.path.abspath(str(rm_p))) if os.name == "nt" else rm_p
                     shutil.rmtree(rm_t, ignore_errors=True)
 

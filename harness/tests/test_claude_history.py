@@ -97,8 +97,8 @@ class TestClaudeHistory(unittest.TestCase):
 
         ch = self.ch
         with tempfile.TemporaryDirectory() as td:
-            base = Path(td)
-            # 実在の 260 字超の会話ファイルを作る（フォルダ名 190 字 + UUID.jsonl 42 字）
+            # Linux の /tmp/tmpXXXXXXXX（約 16 字）でも全パス長が 260 字を超え、かつ単一フォルダ名は 255 字未満に収める
+            base = Path(td) / ("b" * 30)
             long_folder = base / ("C--Users-test-" + ("segment-" * 22) + "end")
             sid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
             jf = long_folder / f"{sid}.jsonl"

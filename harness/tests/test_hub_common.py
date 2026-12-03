@@ -88,20 +88,19 @@ class TestHubCommon(unittest.TestCase):
             keep_file = Path(td) / "notes.tmp"
             for f in (old_tmp, new_tmp, keep_file):
                 f.write_text("x", encoding="utf-8")
-            # mtime と ctime の両方が古い条件のテスト（Windows では ctime が作成時刻なので直接閾値を調整）
-            old_t = time.time() - 1000
-            os.utime(old_tmp, (old_t, old_t))
+            # mtime と ctime の両方が古い条件のテスト（Windows は ctime が作成時刻、Linux も os.utime で ctime が
+            # 現在時刻に更新されるため、まず既定の閾値で新規一時ファイルが残ることを確かめ、次に閾値を負にして一致ルールを検証）
             orig = hc.TEMP_STALE_SEC
             try:
-                if os.name != "nt":
-                    hc.clean_temps([td])
-                    self.assertFalse(old_tmp.exists())
-                else:
-                    # Windows では新規作成直後の ctime が現在時刻なので、閾値を負にして一致ルールだけ検証
-                    hc.TEMP_STALE_SEC = -1
-                    hc.clean_temps([td])
-                    self.assertFalse(old_tmp.exists())
-                    self.assertFalse(new_tmp.exists())
+                hc.clean_temps([td])
+                self.assertTrue(old_tmp.exists())
+                self.assertTrue(new_tmp.exists())
+                self.assertTrue(keep_file.exists())
+
+                hc.TEMP_STALE_SEC = -1
+                hc.clean_temps([td])
+                self.assertFalse(old_tmp.exists())
+                self.assertFalse(new_tmp.exists())
                 self.assertTrue(keep_file.exists())
             finally:
                 hc.TEMP_STALE_SEC = orig
