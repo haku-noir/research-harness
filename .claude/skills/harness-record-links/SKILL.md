@@ -64,7 +64,8 @@ description: 研究ハブの記録（相談、実験、会話の要約、決定�
 
 ```
 python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py
-python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py --check   （書き込まず、切れたリンク、相談につながっていない文字起こし、作業一覧と現在地の食い違いを数える）
+python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py --check           （書き込まず、切れたリンク、相談につながっていない文字起こし、作業一覧と現在地の食い違いなどを出す）
+python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py --check --strict  （上記に加え、異常が 1 件でもあれば終了コード 1 で終わる）
 ```
 
 - 会話が終わるときに、フックで自動で動く（`harness-session-archive` の後）。

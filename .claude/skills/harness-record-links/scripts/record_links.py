@@ -42,9 +42,10 @@
 中身が変わらないファイルは書き直さない。
 
 使い方:
-  python -X utf8 record_links.py          （作り直す）
-  python -X utf8 record_links.py --hook   （フックから。失敗しても 0 で終わる）
-  python -X utf8 record_links.py --check  （書き込まず、切れたリンク、相談につながっていない文字起こし、作業一覧と現在地の食い違い、読めないファイル、崩れた囲みを出す）
+  python -X utf8 record_links.py                  （作り直す）
+  python -X utf8 record_links.py --hook           （フックから。失敗しても 0 で終わる）
+  python -X utf8 record_links.py --check          （書き込まず、切れたリンク、相談につながっていない文字起こし、作業一覧と現在地の食い違い、読めないファイル、崩れた囲みを出す）
+  python -X utf8 record_links.py --check --strict （上記に加え、異常が 1 件でもあれば終了コード 1 で終わる）
 """
 import sys
 
@@ -744,7 +745,7 @@ def main():
 def _main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # 書けない字（対になっていないサロゲート）は置き換える
-    hook, check = "--hook" in sys.argv, "--check" in sys.argv
+    hook, check, strict = "--hook" in sys.argv, "--check" in sys.argv, "--strict" in sys.argv
     if not fs_path(HUB / "hub").exists():
         return
     main_hub = main_hub_of_worktree()
@@ -946,6 +947,8 @@ def _main():
             print(f"末尾の囲みが崩れている記録（書き込まない）：{len(broken_blocks)}")
             for n in broken_blocks:
                 print("  ", n)
+        if strict and not hook and (broken or unlinked or ws_diffs or unreadable or broken_blocks):
+            sys.exit(1)
         return
 
     def grouped(items, base_dir, with_anchor):
@@ -1060,6 +1063,8 @@ def _main():
             print("次のファイルは書けなかった（ほかのファイルは続けた。直せば、次に動かしたときに書かれる）：")
             for n, why in unwritable:
                 print(f"  {n}（{why}）")
+    if strict and not hook and (broken or unlinked or ws_diffs or unreadable or broken_blocks or unwritable):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

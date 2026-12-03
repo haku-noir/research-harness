@@ -321,6 +321,40 @@ class TestRecordLinks(unittest.TestCase):
                 rm_t = Path("\\\\?\\" + os.path.abspath(str(hub))) if os.name == "nt" else hub
                 shutil.rmtree(rm_t, ignore_errors=True)
 
+    def test_check_strict_exit_code(self):
+        rl = self.rl
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td)
+            subprocess.run(["git", "init", "-q", str(hub)], check=True)
+            for d in ("hub/briefs", "hub/reports", "chats", "records/meetings",
+                      "records/experiments", "records/sessions", "records/history", "papers"):
+                (hub / d).mkdir(parents=True)
+            (hub / "chats/独り言.md").write_text("# 独り言\n\n- 相談の記録：なし\n", encoding="utf-8")
+
+            rl.HUB = hub
+            rl.LOCK = hub / ".git" / "hub-scripts.lock"
+            rl._LOCK.path = rl.LOCK
+            for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
+                col.clear()
+
+            orig_argv = sys.argv
+            try:
+                # 異常なし：--check --strict は終了コード 0（例外なし）
+                sys.argv = ["record_links.py", "--check", "--strict"]
+                with redirect_stdout(io.StringIO()):
+                    rl.main()
+
+                # 未接続文字起こしを追加：--check --strict は SystemExit(1)
+                (hub / "chats/未接続.md").write_text("# 未接続\n", encoding="utf-8")
+                for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
+                    col.clear()
+                with redirect_stdout(io.StringIO()):
+                    with self.assertRaises(SystemExit) as cm:
+                        rl.main()
+                self.assertEqual(cm.exception.code, 1)
+            finally:
+                sys.argv = orig_argv
+
 
 if __name__ == "__main__":
     unittest.main()
