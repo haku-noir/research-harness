@@ -197,6 +197,130 @@ class TestRecordLinks(unittest.TestCase):
             self.assertIn("`impl-pilot`", joined)
             self.assertIn("研究者待ち", joined)
 
+    def test_check_workstreams_sync_placeholders_and_formatting(self):
+        rl = self.rl
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td)
+            (hub / "hub").mkdir(parents=True)
+            # 片方に空行プレースホルダ（「（なし）」「—」）、もう片方が空表でも食い違いにならない
+            (hub / "hub" / "workstreams.md").write_text(
+                "# 作業の一覧\n\n"
+                "| id | 種類 | 目的 | 場所 | 担う AI | セッション | 状態 |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| （なし） | — | — | — | — | — | — |\n",
+                encoding="utf-8",
+            )
+            (hub / "hub" / "state.md").write_text(
+                "# 現在地\n\n## 進行中の作業\n\n"
+                "| id | 種類 | 目的 | 状態 |\n"
+                "|---|---|---|---|\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(rl.check_workstreams_sync(hub), [])
+
+            # 太字・コード装飾のゆれがあっても一致とみなす
+            (hub / "hub" / "workstreams.md").write_text(
+                "# 作業の一覧\n\n"
+                "| id | 種類 | 目的 | 場所 | 担う AI | セッション | 状態 |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **impl-pilot** | 実装 | 予備実験 | /repo | Claude Code | s1 | `進行` |\n",
+                encoding="utf-8",
+            )
+            (hub / "hub" / "state.md").write_text(
+                "# 現在地\n\n## 進行中の作業\n\n"
+                "| id | 種類 | 目的 | 状態 |\n"
+                "|---|---|---|---|\n"
+                "| `impl-pilot` | 実装 | 予備実験 | **進行** |\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(rl.check_workstreams_sync(hub), [])
+
+    def test_percent_hash_encoding_and_anchor_validation(self):
+        rl = self.rl
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td)
+            subprocess.run(["git", "init", "-q", str(hub)], check=True)
+            for d in ("hub/briefs", "hub/reports", "chats", "records/meetings/2026-01-20_相談",
+                      "records/experiments", "records/sessions", "records/history", "papers"):
+                (hub / d).mkdir(parents=True)
+            (hub / "chats/メモ#2 100%.md").write_text("# メモ\n", encoding="utf-8")
+            (hub / "records/sessions/2026-01-20_deadbeef.md").write_text(
+                "# 会話の要約：確認\n\n## 決まったこと\n"
+                '<a id="d-20260120-120000"></a>\n- 決定A\n',
+                encoding="utf-8",
+            )
+            (hub / "records/meetings/2026-01-20_相談/README.md").write_text(
+                "# 相談：2026-01-20 相談\n\n## 関連\n"
+                "- 文字起こし：[メモ](<../../../chats/メモ%232 100%25.md>)\n"
+                "- 会話 OK：[deadbeef](../../sessions/2026-01-20_deadbeef.md#d-20260120-120000)\n"
+                "- 会話 見出し：[deadbeef](../../sessions/2026-01-20_deadbeef.md#決まったこと)\n"
+                "- 会話 NG：[deadbeef](../../sessions/2026-01-20_deadbeef.md#d-20260120-999999)\n",
+                encoding="utf-8",
+            )
+
+            rl.HUB = hub
+            rl.LOCK = hub / ".git" / "hub-scripts.lock"
+            rl._LOCK.path = rl.LOCK
+            for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
+                col.clear()
+
+            orig_argv = sys.argv
+            try:
+                sys.argv = ["record_links.py"]
+                with redirect_stdout(io.StringIO()):
+                    rl.main()
+            finally:
+                sys.argv = orig_argv
+
+            links_md = (hub / "records/links.md").read_text(encoding="utf-8")
+            broken_sec = links_md.split("## 切れたリンク", 1)[1].split("\n## ", 1)[0]
+            # %23・%25 のファイルは切れたリンクにならず、chats/README.md の生成リンクもエスケープされる
+            self.assertNotIn("メモ", broken_sec)
+            self.assertIn("メモ%232 100%25.md", (hub / "chats/README.md").read_text(encoding="utf-8"))
+            # 存在する d- 印と見出しアンカーは切れたリンクに入らず、存在しない d- 印だけ切れたリンクになる
+            self.assertNotIn("d-20260120-120000", broken_sec)
+            self.assertNotIn("#決まったこと", broken_sec)
+            self.assertIn("d-20260120-999999", broken_sec)
+            self.assertIn("印が無い", broken_sec)
+
+    def test_ignored_by_git_with_crlf_gitignore(self):
+        rl = self.rl
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td)
+            subprocess.run(["git", "init", "-q", str(hub)], check=True)
+            # CRLF 改行と空行を含む .gitignore
+            (hub / ".gitignore").write_bytes(b"papers/*/export/\r\n\r\nchats/raw/\r\n")
+            rl.HUB = hub
+            rl._resolved.clear()
+            ignored = rl.ignored_by_git([
+                hub / "papers/p1/export/review.pdf",
+                hub / "records/history/missing.md",
+            ])
+            self.assertIn("papers/p1/export/review.pdf", ignored)
+            self.assertNotIn("records/history/missing.md", ignored)
+
+    def test_collect_nodes_windows_long_path(self):
+        import os
+        import shutil
+
+        rl = self.rl
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td) / "h"
+            deep_dir = hub / "papers" / ("p" * 100) / ("q" * 100)
+            target = deep_dir / "argument.md"
+            self.assertGreater(len(str(target)), 260)
+            try:
+                rl.fs_path(deep_dir).mkdir(parents=True, exist_ok=True)
+                with open(rl.fs_path(target), "w", encoding="utf-8") as fh:
+                    fh.write("# 論旨\n")
+                rl.HUB = hub
+                nodes = rl.collect_nodes()
+                expected_rel = f"papers/{'p' * 100}/{'q' * 100}/argument.md"
+                self.assertIn(expected_rel, nodes)
+            finally:
+                rm_t = Path("\\\\?\\" + os.path.abspath(str(hub))) if os.name == "nt" else hub
+                shutil.rmtree(rm_t, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

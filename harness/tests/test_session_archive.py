@@ -101,6 +101,113 @@ class TestSessionArchive(unittest.TestCase):
         self.assertEqual(len(runs[s_fork["id"]]), 1)
         self.assertEqual(chain[s_fork["id"]], [s_parent["id"]])
 
+    def test_copied_block_compact_boundary_and_birth_time(self):
+        sa = self.sa
+        from datetime import datetime, timezone
+
+        sid = "cccccccc-0000-0000-0000-000000000003"
+        # compact_boundary 始まりの続き会話：nou（uuid なし時刻行）より前が copied_block になる
+        raw = [
+            ("u0", sid, "2026-03-01T10:00:00Z", "cb"),
+            ("u1", sid, "2026-03-01T10:05:00Z", None),
+            ("u2", sid, "2026-03-01T10:15:00Z", None),
+            ("u3", sid, "2026-03-01T10:20:00Z", None),
+        ]
+        self.assertEqual(sa.copied_block(raw, sid, "2026-03-01T10:12:00Z"), 2)
+
+        # CLI 再開で nou が後ろにずれた場合でも、妥当な birth_time が前なら copied_block を縮められる
+        birth_1014 = datetime(2026, 3, 1, 10, 14, 50, tzinfo=timezone.utc).timestamp()
+        self.assertEqual(sa.copied_block(raw, sid, "2026-03-01T10:18:00Z", birth_1014), 2)
+
+        # nou が無い場合：birth_time が最初の自分発言の BIRTH_NEAR 秒以内なら採用する
+        self.assertEqual(sa.copied_block(raw, sid, None, birth_1014), 2)
+
+        # 他 PC から後からコピーしたファイル（birth > last）では birth_time を使わない
+        birth_future = datetime(2026, 3, 2, 0, 0, 0, tzinfo=timezone.utc).timestamp()
+        self.assertEqual(sa.copied_block(raw, sid, None, birth_future), 1)
+
+    def test_drop_queued_twins_window_and_one_to_one(self):
+        sa = self.sa
+        items = [
+            # 先行する通常発言（queued より前）は後ろの queued を消さない
+            {"label": "s1", "kind": "user", "ts": "2026-03-10T01:00:00Z", "text": "はい"},
+            {"label": "s1", "kind": "user", "ts": "2026-03-10T01:01:00Z", "text": "はい", "queued": True},
+            {"label": "s1", "kind": "user", "ts": "2026-03-10T01:02:00Z", "text": "はい", "queued": True},
+            # 10 分以内の通常発言 1 件で消せるのは queued 1 件だけ（1 対 1 消費）
+            {"label": "s1", "kind": "user", "ts": "2026-03-10T01:03:00Z", "text": "はい"},
+            # 10 分以上離れた通常発言では queued を消さない
+            {"label": "s1", "kind": "user", "ts": "2026-03-10T02:00:00Z", "text": "次へ", "queued": True},
+            {"label": "s1", "kind": "user", "ts": "2026-03-10T02:15:00Z", "text": "次へ"},
+        ]
+        res = sa.drop_queued_twins(items)
+        # 残るのは：01:00 通常、01:02 queued（1件だけ消費）、01:03 通常、02:00 queued（窓外）、02:15 通常
+        self.assertEqual(len(res), 5)
+        self.assertEqual([x["ts"] for x in res], [
+            "2026-03-10T01:00:00Z",
+            "2026-03-10T01:02:00Z",
+            "2026-03-10T01:03:00Z",
+            "2026-03-10T02:00:00Z",
+            "2026-03-10T02:15:00Z",
+        ])
+
+    def test_other_rows_multi_pc_union_and_manual_ai_summary(self):
+        sa = self.sa
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td)
+            out = hub / "records" / "sessions"
+            out.mkdir(parents=True)
+            sa.HUB = hub
+            sa.OUT = out
+
+            # 1. 別 PC の Claude Code 会話（auto 囲みあり）
+            f_remote = "2026-03-10_aaaa1111.md"
+            (out / f_remote).write_text(
+                f"# 会話の要約：別PCの会話\n\n{sa.AUTO_START}\n"
+                "- 会話の ID：`aaaa1111-0000-0000-0000-000000000001`\n"
+                f"{sa.AUTO_END}\n\n- 要約した範囲：〜 2026-03-10 12:00 +09:00\n\n## 何をした会話か\n",
+                encoding="utf-8",
+            )
+            # 2. 他 AI が手で書いた要約（auto 囲みなし）
+            f_manual = "2026-03-11_bbbb2222.md"
+            (out / f_manual).write_text(
+                "# 会話の要約：Codex での実装\n\n- 要約した範囲：〜 2026-03-11 15:00 +09:00\n\n## 何をした会話か\n",
+                encoding="utf-8",
+            )
+            # 3. この PC に記録があるが対象外になった会話
+            f_out = "2026-03-12_cccc3333.md"
+            (out / f_out).write_text(
+                f"# 会話の要約：対象外会話\n\n{sa.AUTO_START}\n"
+                "- 会話の ID：`cccc3333-0000-0000-0000-000000000003`\n"
+                f"{sa.AUTO_END}\n\n- 要約した範囲：〜 2026-03-12 09:00 +09:00\n\n## 何をした会話か\n",
+                encoding="utf-8",
+            )
+            # 4. merge=union で重複行が並んだ既存の README.md
+            (out / "README.md").write_text(
+                "| 開始 | 題 | 会話の ID | 要約 | 要約した範囲 |\n|---|---|---|---|---|\n"
+                f"| 2026-03-10 10:00 | 別PCの会話 | `aaaa1111` | [{f_remote}]({f_remote}) | 2026-03-10 12:00 +09:00 |\n"
+                f"| 2026-03-10 10:00 | 別PCの会話 | `aaaa1111` | [{f_remote}]({f_remote}) | 2026-03-10 12:00 +09:00（**要約が要る**） |\n"
+                f"| 2026-03-12 08:00 | 対象外会話 | `cccc3333` | [{f_out}]({f_out}) | 2026-03-12 09:00 +09:00（**要約が要る**） |\n",
+                encoding="utf-8",
+            )
+
+            skipped = []
+            rows = sa.other_rows(
+                sessions=[],
+                excludes=[],
+                seen8={"cccc3333"},
+                seen_ids={"cccc3333-0000-0000-0000-000000000003"},
+                used=set(),
+                skipped=skipped,
+            )
+            by_file = {line.split("[")[1].split("]")[0]: line for _, line in rows}
+            # 別 PC の重複行は「（**要約が要る**）」印つきの行が優先保持される
+            self.assertIn("（**要約が要る**）", by_file[f_remote])
+            # 他 AI の手動要約（auto 囲みなし）は「（他 AI・手動の要約）」注記になる
+            self.assertIn("（他 AI・手動の要約）", by_file[f_manual])
+            self.assertNotIn("（この PC に会話の記録なし）", by_file[f_manual])
+            # この PC に記録がある対象外会話は「（**要約が要る**）」印を落とす
+            self.assertNotIn("（**要約が要る**）", by_file[f_out])
+
     def test_end_to_end_archive_and_cache_eviction(self):
         sa = self.sa
         with tempfile.TemporaryDirectory() as td:

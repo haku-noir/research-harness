@@ -307,8 +307,21 @@ def strip_generated(text: str) -> str:
     return "\n".join("" if i in skip else x for i, x in enumerate(lines))
 
 
+def _walk_root(base: Path) -> Path:
+    """Windows で親フォルダ自体は短くても配下のファイルが 260 字を超える場合に備え、走査起点に拡張パス接頭辞を付ける。"""
+    if os.name != "nt":
+        return base
+    s = str(base)
+    if s.startswith(("\\\\?\\", "\\\\.\\")):
+        return base
+    abs_s = os.path.abspath(s)
+    if abs_s.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + abs_s[2:])
+    return Path("\\\\?\\" + abs_s)
+
+
 def _glob_plain(base: Path, pattern: str, recursive: bool = False):
-    bp = fs_path(base)
+    bp = _walk_root(base)
     if not bp.exists():
         return []
     it = bp.rglob(pattern) if recursive else bp.glob(pattern)
