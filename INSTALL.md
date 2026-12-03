@@ -117,7 +117,7 @@ python -X utf8 .claude/skills/harness-session-archive/scripts/session_archive.py
 python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py --check
 ```
 
-会話の記録のスクリプトが変わった後に初めて動くときは、すべての会話を一度読み直すので、いつもより時間がかかる。前からある要約の冒頭の囲みの「期間」と「分岐元」の行と、読める形が変わることがある。要約のファイルの名前と、人や Claude が書いた本文は変わらない。「期間」の行に時差（`+09:00` など）が付いただけなら、確かめ直さなくてよい。書いてある要約のうち、「期間」の日時か「分岐元」の行が変わったもの（発言を持つ会話が変わったもの）だけを、統括が研究者に伝え、その要約の本文を新しい読める形と照らして確かめ直す。スクリプトはその一覧を出さないので、`git diff -- records/sessions/` で探し、時差だけの差分は飛ばす（`harness-session-archive` の「スクリプトがすること」）。
+会話の記録のスクリプトが変わった後に初めて動くときは、すべての会話を一度読み直すため通常より時間がかかる。既存の要約のうち、「期間」の日時や「分岐元」が変わったもの（時差表記だけの差は除く）を `git diff -- records/sessions/` で確認し、統括が研究者に伝えて新しい読める形と照らし直す（詳細は `.claude/skills/harness-session-archive/references/script-details.md`）。
 
 改行：ひな形の `.gitattributes` は、`.md`・`.py`・`.txt`・`.json` のファイルと、`.gitignore`・`.gitattributes` を LF にそろえる。新しく複製した作業コピーでは LF になる。前からある作業コピーのファイルは、書き直されるか取り出し直されるまで、もとの改行のまま残る（`core.autocrlf=true` の PC では、`.gitignore` が CRLF のまま残り、`git status` にも何も出ないことがある）。スクリプトはどちらの改行も読めるので、そのままでよい。コミットした後に `git status --short` で `.gitignore` か `.gitattributes` が変更（`M`）として出たときだけ、`git add --renormalize .gitignore .gitattributes` で LF にそろえて別のコミットにし（説明は `CLAUDE.md` の形。何を変えたか：改行を LF にそろえた）、`record_links.py --check` を動かし直す。
 

@@ -64,7 +64,7 @@ harness/claude-code-notes.md  Claude Code のアプリ（デスクトップ版�
 harness/multi-pc.md       二つの PC で同じハブを行き来するときの手順と約束
 harness/other-ai.md       Claude Code 以外の AI で導入するときに読む、読み替えの材料
 harness/roles/            統括の手引きと、作業の種類ごとの手引き（統括と作業の会話が読む）
-harness/scripts/          各スキルが共通で使う補助スクリプト（ロック、安全な書き込み、長パス対応など）
+harness/scripts/          共通補助（hub_common.py）と、統括の起動時プリフライト（hub_preflight.py）
 harness/templates/        記録のひな形
 harness/tests/            スクリプトとフックの自動テスト（python -X utf8 -B -m unittest discover -s harness/tests）
 
@@ -196,11 +196,7 @@ slides/                   発表資料
 ここで直すのは、ひな形の仕組みの部分です。記録のひな形（`harness/templates/<名前>`。相談の記録や指示書の形など）をこの研究に合わせて直すだけなら、複製はせず、ハブの `hub/templates/<名前>` に書きます（上の「何をどこで直すか」）。
 
 1. **ひな形を別の場所に複製する。** 例：`git clone <ひな形の URL> research-harness-dev`
-2. **その複製で、仕組みの部分だけを直す。** 直してよいのは次の場所。研究の中身は入れない。
-   - `CLAUDE.md`、`AGENTS.md`、`INSTALL.md`、`README.md`、`LICENSE`
-   - `.claude/`（`settings.json` と、`harness-`・`base-` のスキル）
-   - `harness/`
-   - `.gitattributes`、`.gitignore`（「この研究で足したもの」より上）
+2. **その複製で、仕組みの部分だけを直す。** 直してよいのはひな形が持つファイル（一覧は `INSTALL.md` の「ひな形が持つファイル」）。研究の中身は入れない。
 3. **ひな形に送る（研究者の指示があるときだけ）。** 研究者に言われたら、push するか、プルリクエストを出す。指示が無ければ、直したところまでを研究者に示して止まる。
 4. **使っている人に知らせる。** 各自のハブでは、研究者が「ひな形の更新を取り込んで」と頼んだときに取り込む（`INSTALL.md` の 2）。Claude から更新を探しには行かない。
 
