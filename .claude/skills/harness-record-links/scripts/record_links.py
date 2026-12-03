@@ -44,7 +44,7 @@
 使い方:
   python -X utf8 record_links.py          （作り直す）
   python -X utf8 record_links.py --hook   （フックから。失敗しても 0 で終わる）
-  python -X utf8 record_links.py --check  （書き込まず、切れたリンクの数だけを出す）
+  python -X utf8 record_links.py --check  （書き込まず、切れたリンク、相談につながっていない文字起こし、作業一覧と現在地の食い違い、読めないファイル、崩れた囲みを出す）
 """
 import sys
 
@@ -82,6 +82,7 @@ try:
         make_temp,
         replace,
         same_text,
+        strip_long_prefix,
         write_target,
         write_text as write_file,
     )
@@ -306,36 +307,44 @@ def strip_generated(text: str) -> str:
     return "\n".join("" if i in skip else x for i, x in enumerate(lines))
 
 
+def _glob_plain(base: Path, pattern: str, recursive: bool = False):
+    bp = fs_path(base)
+    if not bp.exists():
+        return []
+    it = bp.rglob(pattern) if recursive else bp.glob(pattern)
+    return sorted(Path(strip_long_prefix(str(p))) for p in it)
+
+
 def collect_nodes():
     nodes = {}  # 相対パス -> {kind, keys(探す文字列), label, inject(逆向きを書き込むか)}
 
     def add(p: Path, kind, keys, label, inject):
         nodes[rel(p)] = {"kind": kind, "keys": keys, "label": label, "inject": inject, "path": p}
 
-    for p in sorted((HUB / "chats").glob("*.md")):
+    for p in _glob_plain(HUB / "chats", "*.md"):
         if p.name != "README.md":
             add(p, "文字起こし", [p.name], p.stem, False)
-    for p in sorted((HUB / "records" / "meetings").glob("*/README.md")):
+    for p in _glob_plain(HUB / "records" / "meetings", "*/README.md"):
         add(p, "相談", [p.parent.name], p.parent.name, True)
-    for p in sorted((HUB / "records" / "experiments").glob("*/README.md")):
+    for p in _glob_plain(HUB / "records" / "experiments", "*/README.md"):
         add(p, "実験", [p.parent.name], p.parent.name, True)
-    for p in sorted((HUB / "records" / "sessions").glob("*.md")):
+    for p in _glob_plain(HUB / "records" / "sessions", "*.md"):
         m = SUMMARY_FILE_RX.match(p.name)
         if m:
             add(p, "会話", [p.name, m.group(2)], p.stem, True)
-    for p in sorted((HUB / "records" / "history").glob("*.md")):
+    for p in _glob_plain(HUB / "records" / "history", "*.md"):
         add(p, "経緯", [p.name], p.stem, True)
     dec = HUB / "hub" / "decisions.md"
-    if dec.exists():
+    if fs_path(dec).exists():
         add(dec, "決定", ["hub/decisions.md"], "hub/decisions.md", True)
     for sub in ("briefs", "reports"):
-        for p in sorted((HUB / "hub" / sub).glob("*.md")):
+        for p in _glob_plain(HUB / "hub" / sub, "*.md"):
             add(p, "指示書・報告", [f"hub/{sub}/{p.name}"], f"{sub}/{p.stem}", False)
     research = HUB / "hub" / "research.md"
-    if research.exists():
+    if fs_path(research).exists():
         add(research, "論旨", ["hub/research.md"], "hub/research.md", False)
     papers = HUB / "papers"
-    for p in (sorted(papers.rglob("*.md")) if papers.exists() else []):
+    for p in _glob_plain(papers, "*.md", recursive=True):
         # 章ごとのフォルダ（papers/<id>/chapters/…）も拾う。確認用の資料の出力（export/。git の外）は除く
         if "export" in p.relative_to(papers).parts[1:-1]:
             continue
@@ -385,10 +394,10 @@ def resolve_key(s: str) -> str:
 def resolved(p) -> Path:
     """Path(p).resolve() と同じ先（シンボリックリンクやジャンクションをたどる）。同じパスは一度だけたどる。
     たどれなければ OSError か ValueError（呼ぶ側で、そのリンクを飛ばす）。"""
-    k = resolve_key(str(p))
+    k = resolve_key(strip_long_prefix(str(p)))
     r = _resolved.get(k)
     if r is None:
-        r = Path(os.path.realpath(k))
+        r = Path(strip_long_prefix(os.path.realpath(str(fs_path(k)))))
         _resolved[k] = r
         _resolved.setdefault(resolve_key(str(r)), r)  # たどった先をもう一度たどっても同じ
     return r
@@ -573,6 +582,17 @@ def _col_index(headers, name, default):
     return default
 
 
+EMPTY_WORKSTREAM_IDS = {"", "なし", "（なし）", "(なし)", "-", "—", "―", "–", "none", "n/a"}
+
+
+def _clean_cell(cell: str) -> str:
+    return cell.strip().strip("*`").strip()
+
+
+def _is_placeholder_wid(wid: str) -> bool:
+    return not wid or "{{" in wid or wid.lower() in EMPTY_WORKSTREAM_IDS
+
+
 def check_workstreams_sync(hub: Path | None = None):
     """hub/workstreams.md と hub/state.md（「進行中の作業」）の行と状態の食い違いを一覧で返す（読み取りのみ）。
     導入の段 2 の項目（種類「導入」・imp-…）は state.md に写さない約束なので比べる対象から除く。"""
@@ -596,13 +616,13 @@ def check_workstreams_sync(hub: Path | None = None):
     for r in ws_rows:
         if len(r) <= max(ws_id_i, ws_st_i):
             continue
-        wid = r[ws_id_i].strip("`").strip()
-        if not wid or "{{" in wid:
+        wid = _clean_cell(r[ws_id_i])
+        if _is_placeholder_wid(wid):
             continue
-        kind = r[ws_kind_i].strip() if len(r) > ws_kind_i else ""
+        kind = _clean_cell(r[ws_kind_i]) if len(r) > ws_kind_i else ""
         if kind == "導入" or wid.startswith("imp-"):
             continue
-        ws[wid] = r[ws_st_i].strip()
+        ws[wid] = _clean_cell(r[ws_st_i])
 
     # hub/state.md の「## 進行中の作業」節だけを取り出して表を読む
     st_lines = st_text.splitlines()
@@ -625,10 +645,10 @@ def check_workstreams_sync(hub: Path | None = None):
     for r in st_rows:
         if len(r) <= max(st_id_i, st_st_i):
             continue
-        wid = r[st_id_i].strip("`").strip()
-        if not wid or "{{" in wid:
+        wid = _clean_cell(r[st_id_i])
+        if _is_placeholder_wid(wid):
             continue
-        st[wid] = r[st_st_i].strip()
+        st[wid] = _clean_cell(r[st_st_i])
 
     diffs = []
     for wid in sorted(set(ws) | set(st)):
@@ -712,7 +732,7 @@ def _main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # 書けない字（対になっていないサロゲート）は置き換える
     hook, check = "--hook" in sys.argv, "--check" in sys.argv
-    if not (HUB / "hub").exists():
+    if not fs_path(HUB / "hub").exists():
         return
     main_hub = main_hub_of_worktree()
     if main_hub is not None:
@@ -734,7 +754,7 @@ def _main():
                                   + [str(HUB / "records"), str(HUB / "chats")]))
     keys = sorted(((k, n, bool(re.fullmatch(r"[0-9a-f]{8}", k))) for n, v in nodes.items() for k in v["keys"]),
                   key=lambda x: -len(x[0]))
-    by_path = {v["path"].resolve(): n for n, v in nodes.items()}
+    by_path = {resolved(v["path"]): n for n, v in nodes.items()}
     out_edges = {n: {} for n in nodes}   # src -> {dst: set(anchors)}
     broken = []
     anchor_cache = {}
@@ -967,7 +987,7 @@ def _main():
         users = grouped(list(in_edges[n].items()), chats_md.parent, False)
         cell = "<br>".join(u[2:] for u in users) if users else "（まだ無い）"
         C.append(f"| [{v['label']}]({link_to(chats_md.parent, v['path'])}) | {cell} |")
-    if chats_md.parent.exists():
+    if fs_path(chats_md.parent).exists():
         try_write(chats_md, "\n".join(C) + "\n", bom_ok=False)  # すべてをスクリプトが作る一覧
 
     # records/links.md

@@ -927,7 +927,7 @@ def read_or_none(path: Path):
 def summary_body():
     """要約のひな形。研究の層（hub/templates/session-summary.md）があればそちらを使う。"""
     for c in (HUB / "hub" / "templates" / "session-summary.md", HUB / "harness" / "templates" / "session-summary.md"):
-        t = read_or_none(c) if c.exists() else None
+        t = read_or_none(c) if fs_path(c).exists() else None
         if t is not None:
             return "\n" + t.lstrip("\n")
     return SUMMARY_BODY
@@ -1204,7 +1204,12 @@ def other_rows(sessions, excludes, seen8, seen_ids, used, skipped):
         if id8 in cur8 and (not ids or set(ids) & cur_ids):
             continue  # いまの会話の要約の、使っていない写し（前と同じく載せない）
         seen = any(i in seen_ids for i in ids) if ids else id8 in seen8
-        note = "（この PC では対象の外の会話）" if seen else "（この PC に会話の記録なし）"
+        if seen:
+            note = "（この PC では対象の外の会話）"
+        elif text is not None and not ids:
+            note = "（他 AI・手動の要約）"
+        else:
+            note = "（この PC に会話の記録なし）"
         if text is None:
             skipped.append((p.name, "読めない（UTF-8 でない、開けない）"))
             out.append((day, f"| {day} | （読めない）{note} | `{id8}` | [{p.name}]({p.name}) | {UNREADABLE_STATE} |"))
@@ -1414,7 +1419,7 @@ def _main():
     # 要約のファイルの名前は、作るときに決めて変えない。あれば（*_<ID の先頭 8 文字>.md）その名前を使い続ける。
     # 開始日は時間帯や分岐元が分かったことで変わりうるが、名前を変えるとリンクが切れるため
     existing = {}
-    for p in OUT.glob("*_*.md"):
+    for p in fs_path(OUT).glob("*_*.md"):
         n = p.name
         if len(n) > 12 and n[-12] == "_":
             existing.setdefault(n[-11:-3], []).append(n)
