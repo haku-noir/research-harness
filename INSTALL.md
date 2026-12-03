@@ -83,7 +83,7 @@ git merge --no-ff --no-commit template/main
 衝突が無くても、コミットの前に、ひな形の層のファイルがひな形の版と同じかを確かめる。研究がひな形の層のファイルを書き換えていて、ひな形の側がそのファイルを変えていなければ、衝突せずに研究の書き換えが残るため。
 
 ```
-git diff --stat template/main -- CLAUDE.md AGENTS.md INSTALL.md README.md LICENSE .claude/settings.json .claude/skills/harness-* .claude/skills/base-* harness/ .gitattributes
+git diff --stat template/main -- CLAUDE.md AGENTS.md INSTALL.md README.md LICENSE .claude/settings.json .claude/skills/harness-* .claude/skills/base-* .github/ harness/ .gitattributes
 git diff template/main -- .gitignore
 ```
 
@@ -126,6 +126,7 @@ python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py --che
 - `CLAUDE.md`、`AGENTS.md`、`INSTALL.md`、`README.md`、`LICENSE`
 - `.claude/settings.json`
 - `.claude/skills/harness-*`（仕組みのスキル）と `.claude/skills/base-*`（見本のスキル）
+- `.github/`（ひな形スクリプトの自動テスト CI。`harness/`・`.claude/skills/` 変更時のみ実行）
 - `harness/`
 - `.gitattributes`
 - `.gitignore` の、末尾の「この研究で足したもの」の区切りより上

@@ -58,6 +58,7 @@ AGENTS.md                 Claude Code 以外の AI の入口（数行。導入�
 INSTALL.md                導入の手順（Claude が従う）
 .claude/skills/harness-*  仕組みのスキル（研究ごとに変えない）
 .claude/skills/base-*     見本のスキル（各研究で置き換える前提）
+.github/workflows/        ひな形スクリプト・フックの自動テスト CI（Windows / Linux）
 harness/base-rules.md     既定の決まり（研究ごとに hub/rules.md で上書きできる）
 harness/flow.md           研究の進め方の全体
 harness/claude-code-notes.md  Claude Code のアプリ（デスクトップ版・CLI）ごとの操作の補足

@@ -6,6 +6,7 @@ harness/hooks/* text eol=lf
 *.py text eol=lf
 *.txt text eol=lf
 *.json text eol=lf
+*.yml text eol=lf
 # git の設定のファイルも LF にする（.gitignore が CRLF で取り出されると、空行の「\r」が「/」で終わるパスに当たる形になるため）
 .gitignore text eol=lf
 .gitattributes text eol=lf

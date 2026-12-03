@@ -1,0 +1,43 @@
+name: Harness Tests
+
+on:
+  push:
+    paths:
+      - "harness/**"
+      - ".claude/skills/**"
+      - ".github/workflows/test.yml"
+  pull_request:
+    paths:
+      - "harness/**"
+      - ".claude/skills/**"
+      - ".github/workflows/test.yml"
+  workflow_dispatch:
+
+jobs:
+  unittest:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unittest suite (no skips allowed)
+        shell: bash
+        run: |
+          python -X utf8 -B -m unittest discover -s harness/tests -v 2>&1 | tee test_output.log
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q "skipped=" test_output.log; then
+            echo "ERROR: Unexpected skipped test detected (pre-push hook test must run in CI)." >&2
+            exit 1
+          fi
