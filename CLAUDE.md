@@ -98,7 +98,7 @@ Hub-Session: <会話の ID（あれば）>
 
 | ファイル | 書く会話 | 他の会話 |
 |---|---|---|
-| `hub/state.md`、`workstreams.md`、`decisions.md`、`briefs/` | 統括 | 読むだけ |
+| `README.md`、`hub/state.md`、`workstreams.md`、`decisions.md`、`briefs/` | 統括（`README.md` は導入の仕上げで書き換え、以後は統括） | 読むだけ |
 | `hub/reports/<id>.md` | その作業の会話 | 統括は読むだけ |
 | `hub/glossary.md` | 統括（出典を付ける）。作業の会話は、報告の「用語集に足すもの」に候補を書く | 読むだけ |
 | `hub/rules.md`、`profile.md`、`roles/`、`templates/` | 統括（研究者の指示で）。ただし `profile.md` の「使う AI」の表は、研究者の許可を受けた会話の AI が 1 行足してよい | 読むだけ |

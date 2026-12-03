@@ -49,6 +49,7 @@ DEFAULT_HUB = Path(__file__).resolve().parents[2]
 # ただし hub/profile.md は、ほかの AI が初回許可で「使う AI」の表へ 1 行足す例外があるため、
 # 引き継ぎチェックでは単独変更を区別する。
 ORCHESTRATOR_EXACT = {
+    "README.md",
     "hub/state.md",
     "hub/workstreams.md",
     "hub/decisions.md",
