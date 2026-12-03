@@ -40,7 +40,7 @@ Claude Code 以外の AI で導入するときは、先に `harness/other-ai.md`
 4. 続ける前に、Python を確かめる。`python --version`（無ければ `python3 --version`、Windows では `py -3 --version`）が 3.10 以上を返せばよい。3.10 以上が無ければ、会話の終わりのフックは何もせず、会話の記録とリンクのスクリプトも動かないことを研究者に伝える（入れるかは研究者が決める）。
 5. 取得できたら、`<フォルダ>/.claude/skills/harness-install/SKILL.md` を読み、その手順に従って続ける。
    - いまのセッションがハブの外で動いていても、そのファイルを読んで手順どおりに進めてよい。
-   - 導入が終わったら、ハブのフォルダで新しいセッションを開くよう、ユーザーに伝える。そのセッションが統括役になる。
+   - 導入の段 1 が終わったら、このまま今の会話で統括役を続けるか、ハブのフォルダで新しいセッションを開き直すかをユーザーに聞く（どちらを選んでもよい）。
 
 ## 2. ひな形の更新を取り込む（導入後）
 
@@ -78,12 +78,13 @@ git merge --no-ff --no-commit template/main
 
 - ひな形の層のファイル（下の一覧）は、ひな形の版を採る。
 - 研究がそのファイルに書いていた変更は、研究の層に移す案を研究者に示し、決めてもらう。
+- `README.md` は導入の仕上げで各研究用の案内ページに書き換えているため、衝突したら研究の版を残す（`git checkout --ours -- README.md`）。
 - `.gitignore` は、末尾の「この研究で足したもの」の区切りより下を、研究の分として残す。
 
 衝突が無くても、コミットの前に、ひな形の層のファイルがひな形の版と同じかを確かめる。研究がひな形の層のファイルを書き換えていて、ひな形の側がそのファイルを変えていなければ、衝突せずに研究の書き換えが残るため。
 
 ```
-git diff --stat template/main -- CLAUDE.md AGENTS.md INSTALL.md README.md LICENSE .claude/settings.json .claude/skills/harness-* .claude/skills/base-* .github/ harness/ .gitattributes
+git diff --stat template/main -- CLAUDE.md AGENTS.md INSTALL.md LICENSE .claude/settings.json .claude/skills/harness-* .claude/skills/base-* .github/ harness/ .gitattributes
 git diff template/main -- .gitignore
 ```
 
@@ -100,7 +101,7 @@ git diff template/main -- .gitignore
 
 見つけたら、直す案を研究者に示し、直す。
 
-あわせて、研究の層で差し替えているひな形（`hub/templates/<名前>`）と、手引きへの追記（`hub/roles/<役>.md`）について、ひな形の側（`harness/templates/<名前>`、`harness/roles/<役>.md`）が今回変わっていれば、その差分を研究者に示す。研究の層を合わせるかは研究者が決める。仕組みが読む部分（README の「仕組みが読む部分」）が変わっていることがあるため。
+あわせて、研究の層で差し替えているひな形（`hub/templates/<名前>`）と、手引きへの追記（`hub/roles/<役>.md`）について、ひな形の側（`harness/templates/<名前>`、`harness/roles/<役>.md`）が今回変わっていれば、その差分を研究者に示す。研究の層を合わせるかは研究者が決める。仕組みが読む部分（`harness/guide.md` の「仕組みが読む部分」）が変わっていることがあるため。
 
 ### 2-5. コミットして、スクリプトを動かす
 
@@ -123,7 +124,7 @@ python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py --che
 
 ### ひな形が持つファイル
 
-- `CLAUDE.md`、`AGENTS.md`、`INSTALL.md`、`README.md`、`LICENSE`
+- `CLAUDE.md`、`AGENTS.md`、`INSTALL.md`、`LICENSE`
 - `.claude/settings.json`
 - `.claude/skills/harness-*`（仕組みのスキル）と `.claude/skills/base-*`（見本のスキル）
 - `.github/`（ひな形スクリプトの自動テスト CI。`harness/`・`.claude/skills/` 変更時のみ実行）
@@ -131,6 +132,6 @@ python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py --che
 - `.gitattributes`
 - `.gitignore` の、末尾の「この研究で足したもの」の区切りより上
 
-研究の中身（`hub/`、`papers/`、`chats/`、`records/` など）は導入で作るので、ひな形の更新とは衝突しません。
+`README.md` は導入の仕上げで各研究用の案内に書き換えるため、導入後は研究の持ち物として扱います（ひな形の詳しいガイドは `harness/guide.md` に残ります）。研究の中身（`hub/`、`papers/`、`chats/`、`records/` など）は導入で作るので、ひな形の更新とは衝突しません。
 
-`CLAUDE.md` などひな形の層を自分で書き換えた場合は、衝突することがあります。研究に合わせて直すときは、研究の層（`hub/rules.md`、`hub/roles/`、`hub/templates/`、`harness-` でも `base-` でも始まらない名前のスキル）に書いてください（README の「研究に合わせて直す」）。
+`CLAUDE.md` などひな形の層を自分で書き換えた場合は、衝突することがあります。研究に合わせて直すときは、研究の層（`hub/rules.md`、`hub/roles/`、`hub/templates/`、`harness-` でも `base-` でも始まらない名前のスキル）に書いてください（`harness/guide.md` の「研究に合わせて直す」）。

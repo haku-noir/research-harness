@@ -14,7 +14,7 @@ git の設定と git の外のファイルは複製に写らないため、新�
      git config core.hooksPath harness/hooks
      ```
 2. **push の許可を足し直す**：送り先が非公開であることを研究者が確かめたうえで、研究者自身が `git config --add hub.pushAllowed origin` を実行する（AI はコマンドを示すだけ）。
-3. **`.claude/settings.local.json` を作り直す**：git に入らないため、`hub/rules.md` の「研究独自のスキル・手引き・ひな形」の記載から作り直す（README の「`base-` のスキルを研究独自のスキルに置き換える」の 6）。
+3. **`.claude/settings.local.json` を作り直す**：git に入らないため、`hub/rules.md` の「研究独自のスキル・手引き・ひな形」の記載から作り直す（`harness/guide.md` の「`base-` のスキルを研究独自のスキルに置き換える」の 6）。
 4. **この PC のパスを足す**（下の 2）。
 5. **コードのリポジトリの `CLAUDE.local.md` を置き直す**：git に入らないため、この PC のリポジトリごとに、この PC のハブのパスで置き直す（`harness-install` の 6）。
 

@@ -81,6 +81,16 @@ LINKS_ALERT_HEADINGS = (
     "## 作業一覧と現在地の食い違い",
 )
 EMPTY_WID = {"", "なし", "（なし）", "(なし)", "-", "—", "―", "–", "none", "n/a"}
+INSTALL_STEP_LABELS = {
+    "imp-papers": "論旨の文書を取り込む",
+    "imp-chats": "文字起こし・コメントを取り込む",
+    "imp-meetings": "相談の記録をまとめる",
+    "imp-experiments": "実験の記録をまとめる",
+    "imp-literature": "文献の一覧を作る",
+    "imp-sessions": "過去の会話の記録を選ぶ",
+    "imp-history": "導入前の経緯をまとめる",
+    "imp-current": "現在地・決定・用語集・README を仕上げる",
+}
 
 
 def _run_git(hub: Path, *args: str, timeout: int = 15) -> tuple[int, str, str]:
@@ -217,6 +227,7 @@ def check_workstreams(hub: Path) -> dict:
         if headers:
             id_i = _col_index(headers, "id", 0)
             kind_i = _col_index(headers, "種類", 1)
+            purpose_i = _col_index(headers, "目的", 2)
             sess_i = _col_index(headers, "セッション", max(len(headers) - 2, 0))
             st_i = _col_index(headers, "状態", len(headers) - 1)
             for r in rows:
@@ -226,10 +237,12 @@ def check_workstreams(hub: Path) -> dict:
                 if not wid or "{{" in wid or wid.lower() in EMPTY_WID:
                     continue
                 kind = _clean_cell(r[kind_i]) if len(r) > kind_i else ""
+                purpose = _clean_cell(r[purpose_i]) if len(r) > purpose_i else ""
                 sess = _clean_cell(r[sess_i]) if len(r) > sess_i else ""
                 state = _clean_cell(r[st_i])
-                item = {"id": wid, "kind": kind, "session": sess, "state": state}
+                item = {"id": wid, "kind": kind, "purpose": purpose, "session": sess, "state": state}
                 if kind == "導入" or wid.startswith("imp-"):
+                    item["label"] = INSTALL_STEP_LABELS.get(wid, purpose or wid)
                     install_items.append(item)
                 else:
                     active_items.append(item)
@@ -423,9 +436,14 @@ def render_report(data: dict) -> str:
 
     ws = data["workstreams"]
     if ws["install_remaining"]:
-        L.append(f"- [要確認] 導入の段 2：残り {len(ws['install_remaining'])} 件（次の項目から続けるか研究者に聞く）")
+        L.append(
+            f"- [要確認] 導入の段 2（既存資料の取り込み）：残り {len(ws['install_remaining'])} 件"
+            "（研究者に全体のステップと内容を簡単な日本語で示してから続けるか聞く）"
+        )
         for item in ws["install_remaining"]:
-            L.append(f"  - `{item['id']}`（状態：{item['state']}）")
+            label = item.get("label") or item["id"]
+            desc = f"：{item['purpose']}" if item.get("purpose") and item["purpose"] != label else ""
+            L.append(f"  - {label}{desc}（内部 ID：`{item['id']}`／状態：{item['state']}）")
     else:
         L.append("- [OK] 導入の段 2：残りなし")
 
