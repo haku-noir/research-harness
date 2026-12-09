@@ -142,7 +142,8 @@ class TestHubPreflight(unittest.TestCase):
             )
             # 異常節を含む records/links.md
             (hub / "records" / "links.md").write_text(
-                "# 記録どうしのリンク\n\n## 切れたリンク\n\n- a.md → `b.md`（ファイルが無い）\n",
+                "# 記録どうしのリンク\n\n## 切れたリンク\n\n- a.md → `b.md`（ファイルが無い）\n\n"
+                "## 文献キーの重複・未記入\n\n- `smith2024`：文献キーが重複している\n",
                 encoding="utf-8",
             )
             data = hp.inspect_hub(hub)
@@ -150,6 +151,8 @@ class TestHubPreflight(unittest.TestCase):
             self.assertEqual(data["sessions"]["waiting_templates"], ["records/sessions/2026-03-10_1a2b3c4d.md"])
             self.assertIn("切れたリンク", data["links"]["alerts"])
             self.assertEqual(len(data["links"]["alerts"]["切れたリンク"]), 1)
+            self.assertIn("文献キーの重複・未記入", data["links"]["alerts"])
+            self.assertTrue(hp._is_auto_target("literature/index.md"))
 
 
 if __name__ == "__main__":

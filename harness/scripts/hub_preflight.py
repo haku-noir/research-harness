@@ -80,6 +80,7 @@ LINKS_ALERT_HEADINGS = (
     "## 書けなかったファイル",
     "## 相談の記録につながっていない文字起こし",
     "## 作業一覧と現在地の食い違い",
+    "## 文献キーの重複・未記入",
 )
 EMPTY_WID = {"", "なし", "（なし）", "(なし)", "-", "—", "―", "–", "none", "n/a"}
 INSTALL_STEP_LABELS = {
@@ -124,7 +125,7 @@ def _is_auto_target(rel_path: str) -> bool:
         return True
     if p.startswith("records/sessions/") and SUMMARY_FILE_RX.match(Path(p).name):
         return True
-    if p in ("hub/decisions.md",):
+    if p in ("hub/decisions.md", "literature/index.md"):
         return True
     if p.startswith(("records/meetings/", "records/experiments/")) and p.endswith("/README.md"):
         return True

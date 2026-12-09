@@ -16,7 +16,7 @@
 - 相談の記録：フォルダ名（例：2026-01-15_第2章の草稿）
 - 実験の記録：実験の id（例：exp-pilot）
 - 会話の要約：ファイル名か、会話の ID の先頭 8 文字（例：1a2b3c4d）
-- 決定：hub/decisions.md（パスで書く。名前だけの「decisions.md」は、ひな形などと取り違えるので数えない）
+- 決定・文献の一覧：hub/decisions.md、literature/index.md（パスで書く。名前だけの「decisions.md」「index.md」は、ひな形などと取り違えるので数えない）
 - 研究の全体像、論文ごとの論旨、導入前の経緯などの記録、指示書・報告：パス
 - 名前の前後は区切られている必要がある（「ゼミ」で「ゼミ_続き」や「第2回ゼミ」を拾わないため）
 
@@ -44,7 +44,7 @@
 使い方:
   python -X utf8 record_links.py                  （作り直す）
   python -X utf8 record_links.py --hook           （フックから。失敗しても 0 で終わる）
-  python -X utf8 record_links.py --check          （書き込まず、切れたリンク、相談につながっていない文字起こし、作業一覧と現在地の食い違い、読めないファイル、崩れた囲みを出す）
+  python -X utf8 record_links.py --check          （書き込まず、切れたリンク、相談につながっていない文字起こし、作業一覧と現在地の食い違い、文献キーの重複・未記入、読めないファイル、崩れた囲みを出す）
   python -X utf8 record_links.py --check --strict （上記に加え、異常が 1 件でもあれば終了コード 1 で終わる）
 """
 import sys
@@ -114,7 +114,7 @@ END = "<!-- links:end -->"
 HEAD = "## この記録を指しているもの（自動）"
 GENERATED = {"records/links.md", "chats/README.md", "records/sessions/README.md"}
 NO_MEETING_RX = re.compile(r"^- 相談の記録：\s*なし", re.M)
-KIND_ORDER = ["相談", "実験", "会話", "決定", "論旨", "文字起こし", "経緯", "指示書・報告", "記録"]
+KIND_ORDER = ["相談", "実験", "会話", "決定", "論旨", "文献", "文字起こし", "経緯", "指示書・報告", "記録"]
 # ひな形の書きかけ（1 行の {{…}}）。中に「{」「}」を含めない（閉じていない「{{」が長い行に並んでも、行の終わりまで読み直さないため）
 PLACEHOLDER_RX = re.compile(r"\{\{[^{}\n]*\}\}")
 # 会話の要約の冒頭の囲み（harness-session-archive が書く）の印
@@ -364,6 +364,9 @@ def collect_nodes():
             continue
         r = rel(p)
         add(p, "論旨", [r], r, False)
+    lit_index = HUB / "literature" / "index.md"
+    if fs_path(lit_index).exists():
+        add(lit_index, "文献", ["literature/index.md"], "literature/index.md", True)
     return nodes
 
 
@@ -675,6 +678,50 @@ def check_workstreams_sync(hub: Path | None = None):
     return diffs
 
 
+def check_literature_keys(hub: Path | None = None):
+    """literature/index.md の「キー」列に重複や未記入が無いかを確かめる（読み取りのみ）。
+    「キー」列が無い旧形式の表では何も出さない（後方互換のため）。"""
+    base = hub or HUB
+    lit_p = base / "literature" / "index.md"
+    if not fs_path(lit_p).exists():
+        return []
+    try:
+        text = fs_path(lit_p).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return []
+
+    clean_text = mask_comments(strip_generated(text))
+    headers, rows = _parse_table_rows(clean_text.splitlines())
+    if not headers:
+        return []
+    key_i = next((idx for idx, h in enumerate(headers) if h == "キー" or h.startswith("キー（")), None)
+    if key_i is None:
+        return []
+    bib_i = _col_index(headers, "書誌", 1 if key_i == 0 else 0)
+
+    issues = []
+    seen = {}
+    for row_no, r in enumerate(rows, start=1):
+        cells = [_clean_cell(c) for c in r]
+        if all(_is_placeholder_wid(c) for c in cells):
+            continue
+        key = cells[key_i] if key_i < len(cells) else ""
+        if _is_placeholder_wid(key):
+            label = cells[bib_i] if bib_i < len(cells) and not _is_placeholder_wid(cells[bib_i]) else ""
+            if not label:
+                label = next((c for c in cells if not _is_placeholder_wid(c)), "（内容不明）")
+            if len(label) > 40:
+                label = label[:40] + "…"
+            issues.append(f"{row_no} 行目：文献キーが未記入（{label}）")
+            continue
+        norm = key.lower()
+        if norm in seen:
+            issues.append(f"`{key}`：文献キーが重複している（`{seen[norm]}` と同じ）")
+        else:
+            seen[norm] = key
+    return issues
+
+
 def main_hub_of_worktree():
     return _main_hub_of_worktree(HUB)
 
@@ -928,6 +975,7 @@ def _main():
         unlinked.append(n)
 
     ws_diffs = check_workstreams_sync()
+    lit_key_issues = check_literature_keys()
 
     if check:
         print(f"切れたリンク：{len(broken)}")
@@ -939,6 +987,10 @@ def _main():
         print(f"作業一覧と現在地の食い違い：{len(ws_diffs)}")
         for d in ws_diffs:
             print("  ", d)
+        if lit_key_issues:
+            print(f"文献キーの重複・未記入：{len(lit_key_issues)}")
+            for d in lit_key_issues:
+                print("  ", d)
         if unreadable:
             print(f"読めなかったファイル（UTF-8 でない、または開けない）：{len(set(unreadable))}")
             for n in sorted(set(unreadable)):
@@ -947,7 +999,7 @@ def _main():
             print(f"末尾の囲みが崩れている記録（書き込まない）：{len(broken_blocks)}")
             for n in broken_blocks:
                 print("  ", n)
-        if strict and not hook and (broken or unlinked or ws_diffs or unreadable or broken_blocks):
+        if strict and not hook and (broken or unlinked or ws_diffs or lit_key_issues or unreadable or broken_blocks):
             sys.exit(1)
         return
 
@@ -1037,6 +1089,10 @@ def _main():
         L += ["## 作業一覧と現在地の食い違い", "",
               "`hub/workstreams.md` と `hub/state.md` の「進行中の作業」の表がそろっていない。統括がそろえる（導入の段 2 の `imp-…` は除く）。", ""]
         L += [f"- {d}" for d in ws_diffs] + [""]
+    if lit_key_issues:
+        L += ["## 文献キーの重複・未記入", "",
+              "`literature/index.md` の「キー」列に重複または未記入がある。一意な短い文献キー（例：`smith2024`、`smith2024a`）にそろえる。", ""]
+        L += [f"- {d}" for d in lit_key_issues] + [""]
     for kind in KIND_ORDER:
         ns = [n for n, v in nodes.items() if v["kind"] == kind and (out_edges[n] or in_edges[n])]
         if not ns:
@@ -1055,15 +1111,16 @@ def _main():
     if not hook:
         n_edges = sum(len(d) for d in out_edges.values())
         ws_msg = f"、作業一覧と現在地の食い違い {len(ws_diffs)} 件" if ws_diffs else ""
+        lit_msg = f"、文献キーの重複・未記入 {len(lit_key_issues)} 件" if lit_key_issues else ""
         print(f"記録 {len(nodes)} 件、リンク {n_edges} 本。切れたリンク {len(broken)} 件、"
               f"相談の記録につながっていない文字起こし {len(unlinked)} 件、"
               f"読めなかったファイル {len(set(unreadable))} 件、囲みが崩れている記録 {len(broken_blocks)} 件、"
-              f"書けなかったファイル {len(unwritable)} 件{ws_msg}（records/links.md）")
+              f"書けなかったファイル {len(unwritable)} 件{ws_msg}{lit_msg}（records/links.md）")
         if unwritable:
             print("次のファイルは書けなかった（ほかのファイルは続けた。直せば、次に動かしたときに書かれる）：")
             for n, why in unwritable:
                 print(f"  {n}（{why}）")
-    if strict and not hook and (broken or unlinked or ws_diffs or unreadable or broken_blocks or unwritable):
+    if strict and not hook and (broken or unlinked or ws_diffs or lit_key_issues or unreadable or broken_blocks or unwritable):
         sys.exit(1)
 
 

@@ -356,6 +356,112 @@ class TestRecordLinks(unittest.TestCase):
             finally:
                 sys.argv = orig_argv
 
+    def test_literature_index_links_and_key_checks(self):
+        rl = self.rl
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td)
+            subprocess.run(["git", "init", "-q", str(hub)], check=True)
+            (hub / ".gitignore").write_text("/literature/*\n!/literature/README.md\n!/literature/index.md\n", encoding="utf-8")
+            for d in ("hub/briefs", "hub/reports", "chats", "records/meetings/2026-01-15_ゼミ",
+                      "records/experiments", "records/sessions", "records/history", "papers/p1", "literature"):
+                (hub / d).mkdir(parents=True)
+
+            (hub / "records/meetings/2026-01-15_ゼミ/README.md").write_text(
+                "# 相談：2026-01-15 ゼミ\n\n対照条件の先行研究を調べることになった。\n",
+                encoding="utf-8",
+            )
+            (hub / "hub/reports/lit-eval.md").write_text(
+                "# 報告：lit-eval\n\n## 2026-02-01 10:00 文献調査\n"
+                "- やったこと：smith2024 を調査した。\n"
+                "- 関連：[literature/index.md](../../literature/index.md)（追加：smith2024）、"
+                "[2026-01-15_ゼミ](../../records/meetings/2026-01-15_ゼミ/README.md)\n",
+                encoding="utf-8",
+            )
+            (hub / "papers/p1/argument.md").write_text(
+                "# 論旨：テスト\n\n## 9. 文献の使い方\n"
+                "一覧：[literature/index.md](../../literature/index.md)\n\n"
+                "| キー | 文献 | 論旨のどこで |\n|---|---|---|\n| smith2024 | Smith 2024 | 2.2 |\n",
+                encoding="utf-8",
+            )
+            (hub / "literature/index.md").write_text(
+                "# 文献の一覧\n\n"
+                "<!--\n"
+                "| smith2024 | 例（コメント内は重複やリンクとして読まれない） | 論文 | - | 原文 | - | 例 | 2026-01-01 | [broken](../hub/reports/nope.md) |\n"
+                "-->\n\n"
+                "| キー | 書誌（著者 年, 題, 媒体） | 種類 | DOI・URL | 入手 | 手元の写し（git の外） | 話題 | 追加日 | 獲得の経緯・理由（リンク） |\n"
+                "|---|---|---|---|---|---|---|---|---|\n"
+                "| smith2024 | Smith et al. 2024, Title, Conf | 論文 | https://doi.org/10.1/x | 原文 | [pdf](eval/sources/smith2024.pdf) | 評価 | 2026-02-01 | 対照条件の裏付け（[lit-eval](../hub/reports/lit-eval.md)／[2026-01-15_ゼミ](../records/meetings/2026-01-15_ゼミ/README.md)） |\n",
+                encoding="utf-8",
+            )
+
+            rl.HUB = hub
+            rl.LOCK = hub / ".git" / "hub-scripts.lock"
+            rl._LOCK.path = rl.LOCK
+            for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
+                col.clear()
+
+            orig_argv = sys.argv
+            try:
+                # 正常系：双方向リンクが生成され、git 外の PDF リンクは切れず、コメント内の例も無視される
+                sys.argv = ["record_links.py", "--strict"]
+                with redirect_stdout(io.StringIO()):
+                    rl.main()
+
+                links_md = (hub / "records/links.md").read_text(encoding="utf-8")
+                self.assertIn("## 文献", links_md)
+                self.assertIn("### [literature/index.md](../literature/index.md)", links_md)
+                self.assertNotIn("## 切れたリンク", links_md)
+                self.assertNotIn("## 文献キーの重複・未記入", links_md)
+
+                # 相談の記録の末尾に「文献：literature/index.md」の逆リンクが入る
+                meeting_md = (hub / "records/meetings/2026-01-15_ゼミ/README.md").read_text(encoding="utf-8")
+                self.assertIn("- 文献：[literature/index.md](../../../literature/index.md)", meeting_md)
+
+                # literature/index.md の末尾に、参照している報告・論旨の逆リンクが入る
+                lit_md = (hub / "literature/index.md").read_text(encoding="utf-8")
+                self.assertIn("<!-- links:start", lit_md)
+                self.assertIn("reports/lit-eval", lit_md)
+                self.assertIn("papers/p1/argument.md", lit_md)
+
+                # 重複キー（大文字小文字違い）と未記入キーを検出し、--check --strict が終了コード 1 で終わる
+                (hub / "literature/index.md").write_text(
+                    "# 文献の一覧\n\n"
+                    "| キー | 書誌 | 種類 | DOI・URL | 入手 | 手元の写し | 話題 | 追加日 | 獲得の経緯・理由（リンク） |\n"
+                    "|---|---|---|---|---|---|---|---|---|\n"
+                    "| smith2024 | Smith 2024 | 論文 | - | 原文 | - | 評価 | 2026-02-01 | [lit-eval](../hub/reports/lit-eval.md) |\n"
+                    "| Smith2024 | Smith 2024b | 論文 | - | 原文 | - | 評価 | 2026-02-02 | [missing](../hub/reports/missing.md) |\n"
+                    "|  | Tanaka 2025 | 論文 | - | 原文 | - | 評価 | 2026-02-03 | - |\n",
+                    encoding="utf-8",
+                )
+                issues = rl.check_literature_keys(hub)
+                self.assertEqual(len(issues), 2)
+                self.assertIn("Smith2024", issues[0])
+                self.assertIn("未記入", issues[1])
+
+                for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
+                    col.clear()
+                sys.argv = ["record_links.py", "--check", "--strict"]
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    with self.assertRaises(SystemExit) as cm:
+                        rl.main()
+                self.assertEqual(cm.exception.code, 1)
+                out = buf.getvalue()
+                self.assertIn("文献キーの重複・未記入：2", out)
+                self.assertIn("missing.md", out)
+
+                # 後方互換：「キー」列が無い旧形式の表ではキー検査は何も出さない
+                (hub / "literature/index.md").write_text(
+                    "# 文献の一覧\n\n"
+                    "| 書誌（著者 年, 題, 媒体） | 種類 | DOI・URL | 入手 | 手元の写し（git の外） | 話題 |\n"
+                    "|---|---|---|---|---|---|\n"
+                    "| Smith 2024 | 論文 | - | 原文 | - | 評価 |\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(rl.check_literature_keys(hub), [])
+            finally:
+                sys.argv = orig_argv
+
 
 if __name__ == "__main__":
     unittest.main()
