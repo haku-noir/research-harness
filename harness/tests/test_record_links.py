@@ -372,25 +372,25 @@ class TestRecordLinks(unittest.TestCase):
             )
             (hub / "hub/reports/lit-eval.md").write_text(
                 "# 報告：lit-eval\n\n## 2026-02-01 10:00 文献調査\n"
-                "- やったこと：smith2024 を調査した。\n"
-                "- 関連：[literature/index.md](../../literature/index.md)（追加：smith2024）、"
+                "- やったこと：author2024 を調査した。\n"
+                "- 関連：[literature/index.md](../../literature/index.md)（追加：author2024）、"
                 "[2026-01-15_ゼミ](../../records/meetings/2026-01-15_ゼミ/README.md)\n",
                 encoding="utf-8",
             )
             (hub / "papers/p1/argument.md").write_text(
                 "# 論旨：テスト\n\n## 9. 文献の使い方\n"
                 "一覧：[literature/index.md](../../literature/index.md)\n\n"
-                "| キー | 文献 | 論旨のどこで |\n|---|---|---|\n| smith2024 | Smith 2024 | 2.2 |\n",
+                "| キー | 文献 | 論旨のどこで |\n|---|---|---|\n| author2024 | Author 2024 | 2.2 |\n",
                 encoding="utf-8",
             )
             (hub / "literature/index.md").write_text(
                 "# 文献の一覧\n\n"
                 "<!--\n"
-                "| smith2024 | 例（コメント内は重複やリンクとして読まれない） | 論文 | - | 原文 | - | 例 | 2026-01-01 | [broken](../hub/reports/nope.md) |\n"
+                "| author2024 | 例（コメント内は重複やリンクとして読まれない） | 論文 | - | 原文 | - | 例 | 2026-01-01 | [broken](../hub/reports/nope.md) |\n"
                 "-->\n\n"
                 "| キー | 書誌（著者 年, 題, 媒体） | 種類 | DOI・URL | 入手 | 手元の写し（git の外） | 話題 | 追加日 | 獲得の経緯・理由（リンク） |\n"
                 "|---|---|---|---|---|---|---|---|---|\n"
-                "| smith2024 | Smith et al. 2024, Title, Conf | 論文 | https://doi.org/10.1/x | 原文 | [pdf](eval/sources/smith2024.pdf) | 評価 | 2026-02-01 | 対照条件の裏付け（[lit-eval](../hub/reports/lit-eval.md)／[2026-01-15_ゼミ](../records/meetings/2026-01-15_ゼミ/README.md)） |\n",
+                "| author2024 | Author et al. 2024, Title, Conf | 論文 | https://doi.org/10.1/x | 原文 | [pdf](eval/sources/author2024.pdf) | 評価 | 2026-02-01 | 対照条件の裏付け（[lit-eval](../hub/reports/lit-eval.md)／[2026-01-15_ゼミ](../records/meetings/2026-01-15_ゼミ/README.md)） |\n",
                 encoding="utf-8",
             )
 
@@ -413,29 +413,29 @@ class TestRecordLinks(unittest.TestCase):
                 self.assertNotIn("## 切れたリンク", links_md)
                 self.assertNotIn("## 文献キーの重複・未記入", links_md)
 
-                # 相談の記録の末尾に「文献：literature/index.md（#smith2024）」の逆リンクが入る
+                # 相談の記録の末尾に「文献：literature/index.md（#author2024）」の逆リンクが入る
                 meeting_md = (hub / "records/meetings/2026-01-15_ゼミ/README.md").read_text(encoding="utf-8")
-                self.assertIn("- 文献：[literature/index.md](../../../literature/index.md)（#smith2024）", meeting_md)
+                self.assertIn("- 文献：[literature/index.md](../../../literature/index.md)（#author2024）", meeting_md)
 
                 # literature/index.md の末尾に、参照している報告・論旨の逆リンクが文献キー付きで入る
                 lit_md = (hub / "literature/index.md").read_text(encoding="utf-8")
                 self.assertIn("<!-- links:start", lit_md)
                 self.assertIn("reports/lit-eval", lit_md)
-                self.assertIn("papers/p1/argument.md)（#smith2024）", lit_md)
+                self.assertIn("papers/p1/argument.md)（#author2024）", lit_md)
 
                 # 重複キー（大文字小文字違い）と未記入キーを検出し、--check --strict が終了コード 1 で終わる
                 (hub / "literature/index.md").write_text(
                     "# 文献の一覧\n\n"
                     "| キー | 書誌 | 種類 | DOI・URL | 入手 | 手元の写し | 話題 | 追加日 | 獲得の経緯・理由（リンク） |\n"
                     "|---|---|---|---|---|---|---|---|---|\n"
-                    "| smith2024 | Smith 2024 | 論文 | - | 原文 | - | 評価 | 2026-02-01 | [lit-eval](../hub/reports/lit-eval.md) |\n"
-                    "| Smith2024 | Smith 2024b | 論文 | - | 原文 | - | 評価 | 2026-02-02 | [missing](../hub/reports/missing.md) |\n"
-                    "|  | Tanaka 2025 | 論文 | - | 原文 | - | 評価 | 2026-02-03 | - |\n",
+                    "| author2024 | Author 2024 | 論文 | - | 原文 | - | 評価 | 2026-02-01 | [lit-eval](../hub/reports/lit-eval.md) |\n"
+                    "| Author2024 | Author 2024b | 論文 | - | 原文 | - | 評価 | 2026-02-02 | [missing](../hub/reports/missing.md) |\n"
+                    "|  | Sample 2025 | 論文 | - | 原文 | - | 評価 | 2026-02-03 | - |\n",
                     encoding="utf-8",
                 )
                 issues = rl.check_literature_keys(hub)
                 self.assertEqual(len(issues), 2)
-                self.assertIn("Smith2024", issues[0])
+                self.assertIn("Author2024", issues[0])
                 self.assertIn("未記入", issues[1])
 
                 for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
@@ -455,7 +455,7 @@ class TestRecordLinks(unittest.TestCase):
                     "# 文献の一覧\n\n"
                     "| 書誌（著者 年, 題, 媒体） | 種類 | DOI・URL | 入手 | 手元の写し（git の外） | 話題 |\n"
                     "|---|---|---|---|---|---|\n"
-                    "| Smith 2024 | 論文 | - | 原文 | - | 評価 |\n",
+                    "| Author 2024 | 論文 | - | 原文 | - | 評価 |\n",
                     encoding="utf-8",
                 )
                 self.assertEqual(rl.check_literature_keys(hub), [])
@@ -480,30 +480,30 @@ class TestRecordLinks(unittest.TestCase):
                 "# 文献の一覧\n\n"
                 "| キー | 書誌 | 種類 | DOI・URL | 入手 | 手元の写し | 話題 | 追加日 | 獲得の経緯・理由（リンク） |\n"
                 "|---|---|---|---|---|---|---|---|---|\n"
-                "| smith2024 | Smith 2024 | 論文 | - | 原文 | - | 評価 | 2026-02-01 | 輪講で紹介（[slides/2026-02-10_輪講ゼミ](../slides/2026-02-10_輪講ゼミ/README.md)） |\n"
-                "| smith2024a | Smith 2024a | 論文 | - | 原文 | - | 評価 | 2026-02-02 | 追加比較 |\n",
+                "| author2024 | Author 2024 | 論文 | - | 原文 | - | 評価 | 2026-02-01 | 輪講で紹介（[slides/2026-02-10_輪講ゼミ](../slides/2026-02-10_輪講ゼミ/README.md)） |\n"
+                "| author2024a | Author 2024a | 論文 | - | 原文 | - | 評価 | 2026-02-02 | 追加比較 |\n",
                 encoding="utf-8",
             )
             (hub / "slides/2026-02-10_輪講ゼミ/README.md").write_text(
                 "# 発表：2026-02-10 輪講ゼミ\n\n"
-                "## 扱った文献\n\n| キー | 文献 | 位置づけ |\n|---|---|---|\n| smith2024 | Smith 2024 | 主紹介 |\n\n"
+                "## 扱った文献\n\n| キー | 文献 | 位置づけ |\n|---|---|---|\n| author2024 | Author 2024 | 主紹介 |\n\n"
                 "## 関連\n"
                 "- 相談・ゼミ：[2026-02-10_輪講ゼミ](../../records/meetings/2026-02-10_輪講ゼミ/README.md)\n"
                 "- 文字起こし：[輪講ゼミ_20260210](../../chats/輪講ゼミ_20260210.md)\n"
-                "- 文献：[smith2024](../../literature/index.md#smith2024)\n",
+                "- 文献：[author2024](../../literature/index.md#author2024)\n",
                 encoding="utf-8",
             )
             (hub / "records/meetings/2026-02-10_輪講ゼミ/README.md").write_text(
                 "# 相談：2026-02-10 輪講ゼミ\n\n"
-                "## 指導教員の反応・レビュー\n- smith2024 の条件設定について議論。\n\n"
+                "## 指導教員の反応・レビュー\n- author2024 の条件設定について議論。\n\n"
                 "## 関連\n"
                 "- 文字起こし：[輪講ゼミ_20260210](../../../chats/輪講ゼミ_20260210.md)\n"
                 "- 発表：[slides/2026-02-10_輪講ゼミ](../../../slides/2026-02-10_輪講ゼミ/README.md)\n",
                 encoding="utf-8",
             )
-            # smith2024a だけを書いた論旨は smith2024 を誤検出しなこと
+            # author2024a だけを書いた論旨は author2024 を誤検出しなこと
             (hub / "papers/p1/argument.md").write_text(
-                "# 論旨：v1\n\n## 9. 文献の使い方\n| キー | 文献 |\n|---|---|\n| smith2024a | Smith 2024a |\n",
+                "# 論旨：v1\n\n## 9. 文献の使い方\n| キー | 文献 |\n|---|---|\n| author2024a | Author 2024a |\n",
                 encoding="utf-8",
             )
 
@@ -519,10 +519,10 @@ class TestRecordLinks(unittest.TestCase):
                 with redirect_stdout(io.StringIO()):
                     rl.main()
 
-                # スライドの末尾に相談と文献（#smith2024）の逆リンクが入る
+                # スライドの末尾に相談と文献（#author2024）の逆リンクが入る
                 slide_md = (hub / "slides/2026-02-10_輪講ゼミ/README.md").read_text(encoding="utf-8")
                 self.assertIn("- 相談：[2026-02-10_輪講ゼミ](../../records/meetings/2026-02-10_輪講ゼミ/README.md)", slide_md)
-                self.assertIn("- 文献：[literature/index.md](../../literature/index.md)（#smith2024）", slide_md)
+                self.assertIn("- 文献：[literature/index.md](../../literature/index.md)（#author2024）", slide_md)
 
                 # ゼミ相談の末尾に発表の逆リンクが入る
                 meeting_md = (hub / "records/meetings/2026-02-10_輪講ゼミ/README.md").read_text(encoding="utf-8")
@@ -533,16 +533,16 @@ class TestRecordLinks(unittest.TestCase):
                 self.assertIn("相談：[2026-02-10_輪講ゼミ]", chats_md)
                 self.assertIn("発表：[2026-02-10_輪講ゼミ]", chats_md)
 
-                # 文献一覧の末尾に、相談・発表（#smith2024）と論旨（#smith2024a のみ）が正しく付く
+                # 文献一覧の末尾に、相談・発表（#author2024）と論旨（#author2024a のみ）が正しく付く
                 lit_md = (hub / "literature/index.md").read_text(encoding="utf-8")
-                self.assertIn("2026-02-10_輪講ゼミ](../records/meetings/2026-02-10_輪講ゼミ/README.md)（#smith2024）", lit_md)
-                self.assertIn("2026-02-10_輪講ゼミ](../slides/2026-02-10_輪講ゼミ/README.md)（#smith2024）", lit_md)
-                self.assertIn("papers/p1/argument.md](../papers/p1/argument.md)（#smith2024a）", lit_md)
+                self.assertIn("2026-02-10_輪講ゼミ](../records/meetings/2026-02-10_輪講ゼミ/README.md)（#author2024）", lit_md)
+                self.assertIn("2026-02-10_輪講ゼミ](../slides/2026-02-10_輪講ゼミ/README.md)（#author2024）", lit_md)
+                self.assertIn("papers/p1/argument.md](../papers/p1/argument.md)（#author2024a）", lit_md)
 
-                # 存在しない文献キーへの明示リンク #smith2099 は切れたリンク（文献キーが無い）として検出される
+                # 存在しない文献キーへの明示リンク #author2099 は切れたリンク（文献キーが無い）として検出される
                 (hub / "slides/2026-02-10_輪講ゼミ/README.md").write_text(
                     "# 発表：2026-02-10 輪講ゼミ\n\n"
-                    "- 壊れ：[smith2099](../../literature/index.md#smith2099)\n",
+                    "- 壊れ：[author2099](../../literature/index.md#author2099)\n",
                     encoding="utf-8",
                 )
                 for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
@@ -553,7 +553,7 @@ class TestRecordLinks(unittest.TestCase):
                     with self.assertRaises(SystemExit) as cm:
                         rl.main()
                 self.assertEqual(cm.exception.code, 1)
-                self.assertIn("literature/index.md#smith2099", buf.getvalue())
+                self.assertIn("literature/index.md#author2099", buf.getvalue())
                 self.assertIn("文献キーが無い", buf.getvalue())
             finally:
                 sys.argv = orig_argv

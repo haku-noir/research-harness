@@ -143,7 +143,7 @@ class TestHubPreflight(unittest.TestCase):
             # 異常節を含む records/links.md
             (hub / "records" / "links.md").write_text(
                 "# 記録どうしのリンク\n\n## 切れたリンク\n\n- a.md → `b.md`（ファイルが無い）\n\n"
-                "## 文献キーの重複・未記入\n\n- `smith2024`：文献キーが重複している\n",
+                "## 文献キーの重複・未記入\n\n- `author2024`：文献キーが重複している\n",
                 encoding="utf-8",
             )
             data = hp.inspect_hub(hub)

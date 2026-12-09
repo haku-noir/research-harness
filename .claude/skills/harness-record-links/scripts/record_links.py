@@ -16,7 +16,7 @@
 - 相談の記録：フォルダ名（例：2026-01-15_第2章の草稿）
 - 実験の記録：実験の id（例：exp-pilot）
 - 会話の要約：ファイル名か、会話の ID の先頭 8 文字（例：1a2b3c4d）
-- 決定・文献の一覧：hub/decisions.md、literature/index.md（パスで書く。名前だけの「decisions.md」「index.md」は、ひな形などと取り違えるので数えない）。literature/index.md の表の行から張ったリンクにはその行の文献キーが付き、ほかの記録に書いた文献キー（例：smith2024 や literature/index.md#smith2024）も文献一覧へのリンクとして拾う
+- 決定・文献の一覧：hub/decisions.md、literature/index.md（パスで書く。名前だけの「decisions.md」「index.md」は、ひな形などと取り違えるので数えない）。literature/index.md の表の行から張ったリンクにはその行の文献キーが付き、ほかの記録に書いた文献キー（例：author2024 や literature/index.md#author2024）も文献一覧へのリンクとして拾う
 - 発表：slides/<日付>_<題>（パスで書く。相談の記録と同じ日付・題のフォルダ名でも取り違えないようにするため）
 - 研究の全体像、論文ごとの論旨、導入前の経緯などの記録、指示書・報告：パス
 - 名前の前後は区切られている必要がある（「ゼミ」で「ゼミ_続き」や「第2回ゼミ」を拾わないため）
@@ -24,7 +24,7 @@
 切れたリンク：
 
 - Markdown のリンク（[…](先) と [ ](<先>)）の先を、その記録のフォルダから（無ければハブから）たどり、無ければ出す
-- 印（#d-20260115-143000 の形）が、先の記録に <a id="…"></a> として無ければ出す。literature/index.md への英数字の印（#smith2024 など）は、一覧の「キー」列に無ければ出す。見出しへの印は確かめない
+- 印（#d-20260115-143000 の形）が、先の記録に <a id="…"></a> として無ければ出す。literature/index.md への英数字の印（#author2024 など）は、一覧の「キー」列に無ければ出す。見出しへの印は確かめない
 - git の外のもの（records/sessions/raw/、export/）、URL、「*」「{{」を含むものは確かめない
 - スクリプトが作る一覧（records/links.md、chats/README.md、records/sessions/README.md）へのリンクは、まだ無くても出さない
 - 会話の要約の冒頭の囲み（harness-session-archive が書く。コミットの件名や分岐元の題）と、題の行（「# 会話の要約：」。
@@ -1029,7 +1029,7 @@ def _main():
                 names(rt, False, row_tag=row_key)
                 scan(rt, False, row_tag=row_key)
         elif src != "literature/index.md" and lit_auto_keys and "literature/index.md" in nodes:
-            # ほかの記録の本文にある BibTeX 風の文献キー（smith2024 など）も literature/index.md へのリンクとして拾う
+            # ほかの記録の本文にある BibTeX 風の文献キー（author2024 など）も literature/index.md へのリンクとして拾う
             matched_keys = find_lit_keys(text, lit_auto_keys)
             if matched_keys:
                 out_edges[src].setdefault("literature/index.md", set()).update(matched_keys)
@@ -1178,7 +1178,7 @@ def _main():
         L += [f"- {d}" for d in ws_diffs] + [""]
     if lit_key_issues:
         L += ["## 文献キーの重複・未記入", "",
-              "`literature/index.md` の「キー」列に重複または未記入がある。一意な短い文献キー（例：`smith2024`、`smith2024a`）にそろえる。", ""]
+              "`literature/index.md` の「キー」列に重複または未記入がある。一意な短い文献キー（例：`author2024`、`author2024a`）にそろえる。", ""]
         L += [f"- {d}" for d in lit_key_issues] + [""]
     for kind in KIND_ORDER:
         ns = [n for n, v in nodes.items() if v["kind"] == kind and (out_edges[n] or in_edges[n])]

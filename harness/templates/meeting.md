@@ -37,7 +37,7 @@
 - 前回の相談：{{records/meetings/<日付>_<題>/ への相対リンク}}
 - 文字起こし：{{chats のファイル}}
 - 発表：{{この相談・ゼミで使ったスライド [slides/YYYY-MM-DD_題](../../../slides/YYYY-MM-DD_題/README.md)}}
-- 文献：{{この相談・ゼミで議論した文献 [smith2024](../../../literature/index.md#smith2024)}}
+- 文献：{{この相談・ゼミで議論した文献 [author2024](../../../literature/index.md#author2024)}}
 - 会話：{{この相談を受けて作業した会話の要約。決まったことの印 #d-… があれば付ける}}
 - 実験：{{この相談で扱った実験}}
 - 決定：{{[hub/decisions.md](../../../hub/decisions.md)（項目の名前）}}
