@@ -4,17 +4,20 @@ on:
   push:
     paths:
       - "harness/**"
-      - ".claude/skills/**"
+      - ".claude/skills/harness-*/**"
+      - ".claude/skills/base-*/**"
       - ".github/workflows/test.yml"
   pull_request:
     paths:
       - "harness/**"
-      - ".claude/skills/**"
+      - ".claude/skills/harness-*/**"
+      - ".claude/skills/base-*/**"
       - ".github/workflows/test.yml"
   workflow_dispatch:
 
 jobs:
   unittest:
+    if: github.repository == 'haku-noir/research-harness'
     name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
     strategy:

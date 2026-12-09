@@ -53,8 +53,10 @@ Claude Code 以外の AI で導入するときは、先に `harness/other-ai.md`
    - `harness/hooks/pre-push` が、許可していないリモートへの push を止める。許可は `git config --add hub.pushAllowed <リモート名>` で足す。研究者が、そのリモートが非公開であることを確かめてから、研究者自身が行う。AI は、頼まれても行わず、コマンドを示すだけにする（`CLAUDE.md` の「ハブを公開しない」）。
    - 許可したリモートでも、履歴を書き換える push（force push）と、ブランチやタグの削除は止まる（`CLAUDE.md` の「履歴を書き換えない」）。
    - **別の PC でハブを複製し直したとき**：git の設定や `.claude/settings.local.json`・`CLAUDE.local.md` は複製に写らず、パスも前の PC のものが入っている。再設定と PC ごとのパスの足し方は `harness/multi-pc.md` に従う。
-4. 続ける前に、Python を確かめる。`python --version`（無ければ `python3 --version`、Windows では `py -3 --version`）が 3.10 以上を返せばよい。3.10 以上が無ければ、会話の終わりのフックは何もせず、会話の記録とリンクのスクリプトも動かないことを研究者に伝える（入れるかは研究者が決める）。
-5. 取得できたら、`<フォルダ>/.claude/skills/harness-install/SKILL.md` を読み、その手順に従って続ける。
+4. **ひな形開発用の CI ファイルだけ外す**（利用者の非公開リポジトリで不要な GitHub Actions が動かないようにする）。
+   - `.github/workflows/test.yml` があれば `git rm -f .github/workflows/test.yml` で外す（研究側が `.github/` 配下にほかのファイルを置いても触らないよう、この 1 ファイルだけを対象にする。初回コミットに含める）。
+5. 続ける前に、Python を確かめる。`python --version`（無ければ `python3 --version`、Windows では `py -3 --version`）が 3.10 以上を返せばよい。3.10 以上が無ければ、会話の終わりのフックは何もせず、会話の記録とリンクのスクリプトも動かないことを研究者に伝える（入れるかは研究者が決める）。
+6. 取得できたら、`<フォルダ>/.claude/skills/harness-install/SKILL.md` を読み、その手順に従って続ける。
    - いまのセッションがハブの外で動いていても、そのファイルを読んで手順どおりに進めてよい。
    - 導入の段 1 が終わったら、このまま今の会話で統括役を続けるか、ハブのフォルダで新しいセッションを開き直すかをユーザーに聞く（どちらを選んでもよい）。
 
@@ -95,12 +97,13 @@ git merge --no-ff --no-commit template/main
 - ひな形の層のファイル（下の一覧）は、ひな形の版を採る。
 - 研究がそのファイルに書いていた変更は、研究の層に移す案を研究者に示し、決めてもらう。
 - `README.md` は導入の仕上げで各研究用の案内ページに書き換えているため、衝突したら研究の版を残す（`git checkout --ours -- README.md`）。
+- `.github/workflows/test.yml` はひな形開発用の自動テスト CI で導入時に外しているため、マージで衝突・復活しても取り込まず外したままにする（`git rm -f .github/workflows/test.yml`）。研究側が `.github/` に置いたほかのファイルには触らない。
 - `.gitignore` は、末尾の「この研究で足したもの」の区切りより下を、研究の分として残す。
 
 衝突が無くても、コミットの前に、ひな形の層のファイルがひな形の版と同じかを確かめる。研究がひな形の層のファイルを書き換えていて、ひな形の側がそのファイルを変えていなければ、衝突せずに研究の書き換えが残るため。
 
 ```
-git diff --stat template/main -- CLAUDE.md AGENTS.md INSTALL.md LICENSE .claude/settings.json .claude/skills/harness-* .claude/skills/base-* .github/ harness/ .gitattributes
+git diff --stat template/main -- CLAUDE.md AGENTS.md INSTALL.md LICENSE .claude/settings.json .claude/skills/harness-* .claude/skills/base-* harness/ .gitattributes
 git diff template/main -- .gitignore
 ```
 
@@ -143,11 +146,10 @@ python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py --che
 - `CLAUDE.md`、`AGENTS.md`、`INSTALL.md`、`LICENSE`
 - `.claude/settings.json`
 - `.claude/skills/harness-*`（仕組みのスキル）と `.claude/skills/base-*`（見本のスキル）
-- `.github/`（ひな形スクリプトの自動テスト CI。`harness/`・`.claude/skills/` 変更時のみ実行）
 - `harness/`
 - `.gitattributes`
 - `.gitignore` の、末尾の「この研究で足したもの」の区切りより上
 
-`README.md` は導入の仕上げで各研究用の案内に書き換えるため、導入後は研究の持ち物として扱います（ひな形の詳しいガイドは `harness/guide.md` に残ります）。研究の中身（`hub/`、`papers/`、`chats/`、`records/` など）は導入で作るので、ひな形の更新とは衝突しません。
+`README.md` は導入の仕上げで各研究用の案内に書き換えるため、導入後は研究の持ち物として扱います（ひな形の詳しいガイドは `harness/guide.md` に残ります）。また、`.github/workflows/test.yml` はひな形開発用の自動テスト CI のため導入時に外します（この 1 ファイルだけを外し、研究側が `.github/` 配下に足したファイルには触りません）。研究の中身（`hub/`、`papers/`、`chats/`、`records/` など）は導入で作るので、ひな形の更新とは衝突しません。
 
 `CLAUDE.md` などひな形の層を自分で書き換えた場合は、衝突することがあります。研究に合わせて直すときは、研究の層（`hub/rules.md`、`hub/roles/`、`hub/templates/`、`harness-` でも `base-` でも始まらない名前のスキル）に書いてください（`harness/guide.md` の「研究に合わせて直す」）。

@@ -11,7 +11,7 @@ AGENTS.md                 Claude Code 以外の AI の入口（数行。導入�
 INSTALL.md                導入とひな形更新の手順（AI が従う）
 .claude/skills/harness-*  仕組みのスキル（研究ごとに変えない）
 .claude/skills/base-*     見本のスキル（各研究で置き換える前提）
-.github/workflows/        ひな形スクリプト・フックの自動テスト CI（Windows / Linux）
+.github/workflows/test.yml  ひな形開発用の自動テスト CI（導入時にハブからは外す）
 harness/guide.md          このガイド（構成、研究に合わせて直す、秘密の扱い、ひな形を直すとき）
 harness/base-rules.md     既定の決まり（研究ごとに hub/rules.md で上書きできる）
 harness/flow.md           研究の進め方の全体
