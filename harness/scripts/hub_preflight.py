@@ -83,12 +83,12 @@ LINKS_ALERT_HEADINGS = (
 )
 EMPTY_WID = {"", "なし", "（なし）", "(なし)", "-", "—", "―", "–", "none", "n/a"}
 INSTALL_STEP_LABELS = {
-    "imp-papers": "論旨の文書を取り込む",
-    "imp-chats": "文字起こし・コメントを取り込む",
+    "imp-papers": "論文の構成メモ・草稿を写す",
+    "imp-chats": "相談の文字起こし・コメントを写す",
     "imp-meetings": "相談の記録をまとめる",
     "imp-experiments": "実験の記録をまとめる",
     "imp-literature": "文献の一覧を作る",
-    "imp-sessions": "過去の会話の記録を選ぶ",
+    "imp-sessions": "過去の AI との会話から経緯を拾う",
     "imp-history": "導入前の経緯をまとめる",
     "imp-current": "現在地・決定・用語集・README を仕上げる",
 }
