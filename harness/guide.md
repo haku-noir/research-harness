@@ -97,7 +97,7 @@ slides/                   発表資料
 
 記録のひな形を `hub/templates/` で差し替えるときも、`base-` のスキルを置き換えるときも、次は残してください。仕組みのスキルがここを読みます。
 
-- 記録の置き場所と名前：`chats/<名前>.md`、`records/meetings/<日付>_<題>/README.md`、`records/experiments/<id>/README.md`、`records/sessions/<開始日>_<ID の先頭 8 文字>.md`、`records/history/`、`hub/briefs/`、`hub/reports/`、`hub/research.md`、`papers/<論文の id>/` の下の `.md`（下のフォルダも含む。`export/` は除く）、`literature/index.md`（表の `キー` 列の重複・未記入と「獲得の経緯・理由」のリンクも読む）
+- 記録の置き場所と名前：`chats/<名前>.md`、`records/meetings/<日付>_<題>/README.md`、`records/experiments/<id>/README.md`、`records/sessions/<開始日>_<ID の先頭 8 文字>.md`、`records/history/`、`hub/briefs/`、`hub/reports/`、`hub/research.md`、`papers/<論文の id>/` の下の `.md`（下のフォルダも含む。`export/` は除く）、`slides/<日付>_<題>/README.md`、`literature/index.md`（表の `キー` 列の重複・未記入、各行の獲得経緯リンク、他記録からの文献キー参照も読む）
 - 各記録の「関連」の欄と、決定の印（`<a id="d-…"></a>`）。`<…>` で囲まないリンクの先では、半角の括弧は対になった一重まで読む。手で書くリンクでは、名前の「#」を `%23`、「%」を `%25` と書く（`harness-record-links` の「「関連」の欄の書き方」）。リンクにしないで書いたパスも、`../` で始まるもの（`hub/decisions.md` の「会話」の欄の形）を含めて確かめる
 - HTML のコメント（`<!--` 〜 `-->`）の中は、記録どうしのリンクでは読まない。ひな形に例を書くならコメントの中に、つなぎたいものはコメントの外に書く。スクリプトの印のコメント（`<!-- links:start -->` など）は、これまでどおり働く
 - 会話の要約の題の行（1 行目の「# 会話の要約：<題>」）、`auto` の囲み（最初の「## 」の見出しより前に置き、中に書き足さない）と、「要約した範囲」の行（時刻の後ろに `+09:00` のような時差を付けてよい。付ければ、時間帯の違う PC でも正しく比べる。時間の幅はハイフンでなく「〜」で書く。読み方は `harness-session-archive` の「「要約した範囲」の時刻」）

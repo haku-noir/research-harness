@@ -127,7 +127,7 @@ def _is_auto_target(rel_path: str) -> bool:
         return True
     if p in ("hub/decisions.md", "literature/index.md"):
         return True
-    if p.startswith(("records/meetings/", "records/experiments/")) and p.endswith("/README.md"):
+    if p.startswith(("records/meetings/", "records/experiments/", "slides/")) and p.endswith("/README.md"):
         return True
     if p.startswith("records/history/") and p.endswith(".md"):
         return True

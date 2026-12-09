@@ -16,14 +16,15 @@
 - 相談の記録：フォルダ名（例：2026-01-15_第2章の草稿）
 - 実験の記録：実験の id（例：exp-pilot）
 - 会話の要約：ファイル名か、会話の ID の先頭 8 文字（例：1a2b3c4d）
-- 決定・文献の一覧：hub/decisions.md、literature/index.md（パスで書く。名前だけの「decisions.md」「index.md」は、ひな形などと取り違えるので数えない）
+- 決定・文献の一覧：hub/decisions.md、literature/index.md（パスで書く。名前だけの「decisions.md」「index.md」は、ひな形などと取り違えるので数えない）。literature/index.md の表の行から張ったリンクにはその行の文献キーが付き、ほかの記録に書いた文献キー（例：smith2024 や literature/index.md#smith2024）も文献一覧へのリンクとして拾う
+- 発表：slides/<日付>_<題>（パスで書く。相談の記録と同じ日付・題のフォルダ名でも取り違えないようにするため）
 - 研究の全体像、論文ごとの論旨、導入前の経緯などの記録、指示書・報告：パス
 - 名前の前後は区切られている必要がある（「ゼミ」で「ゼミ_続き」や「第2回ゼミ」を拾わないため）
 
 切れたリンク：
 
 - Markdown のリンク（[…](先) と [ ](<先>)）の先を、その記録のフォルダから（無ければハブから）たどり、無ければ出す
-- 印（#d-20260115-143000 の形）が、先の記録に <a id="…"></a> として無ければ出す。見出しへの印は確かめない
+- 印（#d-20260115-143000 の形）が、先の記録に <a id="…"></a> として無ければ出す。literature/index.md への英数字の印（#smith2024 など）は、一覧の「キー」列に無ければ出す。見出しへの印は確かめない
 - git の外のもの（records/sessions/raw/、export/）、URL、「*」「{{」を含むものは確かめない
 - スクリプトが作る一覧（records/links.md、chats/README.md、records/sessions/README.md）へのリンクは、まだ無くても出さない
 - 会話の要約の冒頭の囲み（harness-session-archive が書く。コミットの件名や分岐元の題）と、題の行（「# 会話の要約：」。
@@ -95,6 +96,9 @@ LOCK = (HUB / ".git" / "hub-scripts.lock") if (HUB / ".git").is_dir() else (HUB 
 _LOCK = HubLock(LOCK, STALE_SEC)
 # 会話の要約の「決まったこと」などの印（同じ秒が重なったときの -2 なども）
 ANCHOR_ID_RX = re.compile(r"^[a-z]{1,3}-\d{8}-\d{6}(?:-\d+)?$")
+# ほかの記録の本文から自動で拾う BibTeX 風の文献キー（英字始まり＋4 桁の年を含む。v1・p1・RQ1 などの誤検出を避ける）
+LIT_AUTO_KEY_RX = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*\d{4}[A-Za-z0-9_-]*$")
+LIT_ANCHOR_RX = re.compile(r"^[A-Za-z0-9_-]+$")
 # リンクの先。<…> で囲まないときは、一段までの対になった括弧を含めてよい（../2026-01-18_D(1)/README.md）。
 # <…> の中には「<」を含めない（閉じていない「](<」が長い行に並んでも、それぞれから行の終わりまで読み直さないため）
 LINK_RX = re.compile(r"\]\((<[^<>\n]+>|(?:[^()\s]|\([^()\s]*\))+)\)")
@@ -114,7 +118,7 @@ END = "<!-- links:end -->"
 HEAD = "## この記録を指しているもの（自動）"
 GENERATED = {"records/links.md", "chats/README.md", "records/sessions/README.md"}
 NO_MEETING_RX = re.compile(r"^- 相談の記録：\s*なし", re.M)
-KIND_ORDER = ["相談", "実験", "会話", "決定", "論旨", "文献", "文字起こし", "経緯", "指示書・報告", "記録"]
+KIND_ORDER = ["相談", "実験", "会話", "決定", "論旨", "発表", "文献", "文字起こし", "経緯", "指示書・報告", "記録"]
 # ひな形の書きかけ（1 行の {{…}}）。中に「{」「}」を含めない（閉じていない「{{」が長い行に並んでも、行の終わりまで読み直さないため）
 PLACEHOLDER_RX = re.compile(r"\{\{[^{}\n]*\}\}")
 # 会話の要約の冒頭の囲み（harness-session-archive が書く）の印
@@ -364,6 +368,9 @@ def collect_nodes():
             continue
         r = rel(p)
         add(p, "論旨", [r], r, False)
+    for p in _glob_plain(HUB / "slides", "*/README.md"):
+        # 相談の記録（records/meetings/<日付>_<題>/）と同じフォルダ名になることがあるため、slides/<フォルダ名> で探す
+        add(p, "発表", [f"slides/{p.parent.name}"], p.parent.name, True)
     lit_index = HUB / "literature" / "index.md"
     if fs_path(lit_index).exists():
         add(lit_index, "文献", ["literature/index.md"], "literature/index.md", True)
@@ -678,30 +685,43 @@ def check_workstreams_sync(hub: Path | None = None):
     return diffs
 
 
-def check_literature_keys(hub: Path | None = None):
-    """literature/index.md の「キー」列に重複や未記入が無いかを確かめる（読み取りのみ）。
-    「キー」列が無い旧形式の表では何も出さない（後方互換のため）。"""
-    base = hub or HUB
-    lit_p = base / "literature" / "index.md"
-    if not fs_path(lit_p).exists():
-        return []
-    try:
-        text = fs_path(lit_p).read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):
-        return []
-
+def _parse_literature_table(text: str):
+    """literature/index.md の本文から「キー」列を読む。
+    戻り値：(key_map {小文字キー: 正表記}, row_lines [(正表記キー, 行文字列)], issues [重複・未記入の文])。
+    「キー」列が無い旧形式の表では ({}, [], []) を返す。"""
     clean_text = mask_comments(strip_generated(text))
-    headers, rows = _parse_table_rows(clean_text.splitlines())
+    lines = clean_text.splitlines()
+    fence = False
+    headers, raw_rows = [], []
+    i, n = 0, len(lines)
+    while i < n:
+        s = lines[i].strip()
+        if s.startswith(("```", "~~~")):
+            fence = not fence
+            i += 1
+            continue
+        if not fence and s.startswith("|") and i + 1 < n and re.match(r"^\|[\s:|-]+\|?\s*$", lines[i + 1].strip()):
+            headers = [c.strip() for c in s.strip("|").split("|")]
+            j = i + 2
+            while j < n:
+                rs = lines[j].strip()
+                if not rs.startswith("|"):
+                    break
+                raw_rows.append(([c.strip() for c in rs.strip("|").split("|")], lines[j]))
+                j += 1
+            break
+        i += 1
     if not headers:
-        return []
+        return {}, [], []
     key_i = next((idx for idx, h in enumerate(headers) if h == "キー" or h.startswith("キー（")), None)
     if key_i is None:
-        return []
+        return {}, [], []
     bib_i = _col_index(headers, "書誌", 1 if key_i == 0 else 0)
 
+    key_map = {}
+    row_lines = []
     issues = []
-    seen = {}
-    for row_no, r in enumerate(rows, start=1):
+    for row_no, (r, raw_line) in enumerate(raw_rows, start=1):
         cells = [_clean_cell(c) for c in r]
         if all(_is_placeholder_wid(c) for c in cells):
             continue
@@ -715,11 +735,49 @@ def check_literature_keys(hub: Path | None = None):
             issues.append(f"{row_no} 行目：文献キーが未記入（{label}）")
             continue
         norm = key.lower()
-        if norm in seen:
-            issues.append(f"`{key}`：文献キーが重複している（`{seen[norm]}` と同じ）")
+        if norm in key_map:
+            issues.append(f"`{key}`：文献キーが重複している（`{key_map[norm]}` と同じ）")
         else:
-            seen[norm] = key
+            key_map[norm] = key
+        row_lines.append((key_map[norm], raw_line))
+    return key_map, row_lines, issues
+
+
+def check_literature_keys(hub: Path | None = None):
+    """literature/index.md の「キー」列に重複や未記入が無いかを確かめる（読み取りのみ）。
+    「キー」列が無い旧形式の表では何も出さない（後方互換のため）。"""
+    base = hub or HUB
+    lit_p = base / "literature" / "index.md"
+    if not fs_path(lit_p).exists():
+        return []
+    try:
+        text = fs_path(lit_p).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return []
+    _, _, issues = _parse_literature_table(text)
     return issues
+
+
+def find_lit_keys(text: str, lit_keys: list[str]) -> set[str]:
+    """本文（コードブロック外）に含まれる既知の文献キー（長い順）を境界付きで拾う。"""
+    if not lit_keys:
+        return set()
+    fence_free = FENCE_RX.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    found = set()
+    taken = bytearray(len(fence_free))
+    for key in lit_keys:
+        i = fence_free.find(key)
+        while i != -1:
+            j = i + len(key)
+            prev = fence_free[i - 1] if i > 0 else ""
+            nxt = fence_free[j] if j < len(fence_free) else ""
+            before_ok = not (ascii_word(prev) or (prev != "" and prev in "-."))
+            after_ok = not (ascii_word(nxt) or nxt == "-")
+            if before_ok and after_ok and not any(taken[i:j]):
+                taken[i:j] = b"\x01" * (j - i)
+                found.add(key)
+            i = fence_free.find(key, i + 1)
+    return found
 
 
 def main_hub_of_worktree():
@@ -819,8 +877,21 @@ def _main():
     out_edges = {n: {} for n in nodes}   # src -> {dst: set(anchors)}
     broken = []
     anchor_cache = {}
+    lit_key_map, lit_row_lines, lit_key_issues = {}, [], []
+    if "literature/index.md" in nodes:
+        lit_raw = read_once(nodes["literature/index.md"]["path"])
+        if lit_raw is not None:
+            lit_key_map, lit_row_lines, lit_key_issues = _parse_literature_table(lit_raw)
+    lit_auto_keys = sorted((k for k in lit_key_map.values() if LIT_AUTO_KEY_RX.match(k)), key=lambda x: -len(x))
 
     def check_anchor(src, dst, a):
+        if dst == "literature/index.md" and lit_key_map:
+            if LIT_ANCHOR_RX.match(a):
+                if dst not in anchor_cache:
+                    anchor_cache[dst] = anchors_of(nodes[dst]["path"])
+                if a.lower() not in lit_key_map and a not in anchor_cache[dst]:
+                    broken.append((src, f"{dst}#{a}", "文献キーが無い"))
+            return
         if not ANCHOR_ID_RX.match(a):
             return  # 見出しへの印などは確かめない
         if dst not in anchor_cache:
@@ -856,17 +927,20 @@ def _main():
         text = mask_placeholders(strip_generated(raw_text))
         sp_dir = str(sp.parent)
 
-        def names(t_all, report):
+        def names(t_all, report, row_tag=None):
             """記録の名前が書かれた所を拾う。report が偽なら、印が無くても出さない（リンクとしては数える）。"""
             for dst, anchors in find_keys(t_all, keys).items():
                 if dst == src:
                     continue
-                out_edges[src].setdefault(dst, set()).update(anchors)
+                norm_anchors = {lit_key_map.get(a.lower(), a) if dst == "literature/index.md" else a for a in anchors}
+                out_edges[src].setdefault(dst, set()).update(norm_anchors)
+                if row_tag:
+                    out_edges[src][dst].add(row_tag)
                 if report:
                     for a in sorted(anchors):
                         check_anchor(src, dst, a)
 
-        def scan(t_all, report):
+        def scan(t_all, report, row_tag=None):
             """Markdown のリンクの先を、その記録のフォルダから（無ければハブから）たどって確かめる。
             コードの中に書いた例（``` の囲みと `…`）は確かめない。report が偽なら、先のファイルや印が無くても出さない
             （先があれば、リンクとしては数える）。"""
@@ -901,8 +975,11 @@ def _main():
                     continue
                 if dst and dst != src:
                     out_edges[src].setdefault(dst, set())
+                    if row_tag:
+                        out_edges[src][dst].add(row_tag)
                     if anchor:
-                        out_edges[src][dst].add(anchor)
+                        norm_a = lit_key_map.get(anchor.lower(), anchor) if dst == "literature/index.md" else anchor
+                        out_edges[src][dst].add(norm_a)
                         if report:
                             check_anchor(src, dst, anchor)
             if not report:
@@ -945,6 +1022,17 @@ def _main():
         else:
             names(text, True)
             scan(text, True)
+        if src == "literature/index.md" and lit_row_lines:
+            # 表の各行にあるリンク・記録名に、その行の文献キーを紐づける（獲得元の相談・報告・発表の逆リンクに文献キーを出すため）
+            for row_key, row_line in lit_row_lines:
+                rt = mask_placeholders(row_line)
+                names(rt, False, row_tag=row_key)
+                scan(rt, False, row_tag=row_key)
+        elif src != "literature/index.md" and lit_auto_keys and "literature/index.md" in nodes:
+            # ほかの記録の本文にある BibTeX 風の文献キー（smith2024 など）も literature/index.md へのリンクとして拾う
+            matched_keys = find_lit_keys(text, lit_auto_keys)
+            if matched_keys:
+                out_edges[src].setdefault("literature/index.md", set()).update(matched_keys)
     ign = ignored_by_git([c for _, _, cs in missing for c in cs])
     hub_r = resolved(HUB)
     for src, t, cs in missing:
@@ -975,7 +1063,6 @@ def _main():
         unlinked.append(n)
 
     ws_diffs = check_workstreams_sync()
-    lit_key_issues = check_literature_keys()
 
     if check:
         print(f"切れたリンク：{len(broken)}")

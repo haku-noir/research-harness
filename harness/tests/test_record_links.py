@@ -413,15 +413,15 @@ class TestRecordLinks(unittest.TestCase):
                 self.assertNotIn("## 切れたリンク", links_md)
                 self.assertNotIn("## 文献キーの重複・未記入", links_md)
 
-                # 相談の記録の末尾に「文献：literature/index.md」の逆リンクが入る
+                # 相談の記録の末尾に「文献：literature/index.md（#smith2024）」の逆リンクが入る
                 meeting_md = (hub / "records/meetings/2026-01-15_ゼミ/README.md").read_text(encoding="utf-8")
-                self.assertIn("- 文献：[literature/index.md](../../../literature/index.md)", meeting_md)
+                self.assertIn("- 文献：[literature/index.md](../../../literature/index.md)（#smith2024）", meeting_md)
 
-                # literature/index.md の末尾に、参照している報告・論旨の逆リンクが入る
+                # literature/index.md の末尾に、参照している報告・論旨の逆リンクが文献キー付きで入る
                 lit_md = (hub / "literature/index.md").read_text(encoding="utf-8")
                 self.assertIn("<!-- links:start", lit_md)
                 self.assertIn("reports/lit-eval", lit_md)
-                self.assertIn("papers/p1/argument.md", lit_md)
+                self.assertIn("papers/p1/argument.md)（#smith2024）", lit_md)
 
                 # 重複キー（大文字小文字違い）と未記入キーを検出し、--check --strict が終了コード 1 で終わる
                 (hub / "literature/index.md").write_text(
@@ -459,6 +459,102 @@ class TestRecordLinks(unittest.TestCase):
                     encoding="utf-8",
                 )
                 self.assertEqual(rl.check_literature_keys(hub), [])
+            finally:
+                sys.argv = orig_argv
+
+    def test_seminar_slide_literature_meeting_transcript_chain(self):
+        """調べた論文 → スライド → ゼミ発表の記録 → 文字起こし の一連のリンクと文献キー検証。"""
+        rl = self.rl
+        with tempfile.TemporaryDirectory() as td:
+            hub = Path(td)
+            subprocess.run(["git", "init", "-q", str(hub)], check=True)
+            for d in ("hub/briefs", "hub/reports", "chats",
+                      "records/meetings/2026-02-10_輪講ゼミ",
+                      "slides/2026-02-10_輪講ゼミ",
+                      "records/experiments", "records/sessions", "records/history", "papers/p1", "literature"):
+                (hub / d).mkdir(parents=True)
+
+            # 同じ日付・題のフォルダが slides/ と records/meetings/ の両方にあっても衝突しないこと
+            (hub / "chats/輪講ゼミ_20260210.md").write_text("# 輪講ゼミ 2026-02-10\n", encoding="utf-8")
+            (hub / "literature/index.md").write_text(
+                "# 文献の一覧\n\n"
+                "| キー | 書誌 | 種類 | DOI・URL | 入手 | 手元の写し | 話題 | 追加日 | 獲得の経緯・理由（リンク） |\n"
+                "|---|---|---|---|---|---|---|---|---|\n"
+                "| smith2024 | Smith 2024 | 論文 | - | 原文 | - | 評価 | 2026-02-01 | 輪講で紹介（[slides/2026-02-10_輪講ゼミ](../slides/2026-02-10_輪講ゼミ/README.md)） |\n"
+                "| smith2024a | Smith 2024a | 論文 | - | 原文 | - | 評価 | 2026-02-02 | 追加比較 |\n",
+                encoding="utf-8",
+            )
+            (hub / "slides/2026-02-10_輪講ゼミ/README.md").write_text(
+                "# 発表：2026-02-10 輪講ゼミ\n\n"
+                "## 扱った文献\n\n| キー | 文献 | 位置づけ |\n|---|---|---|\n| smith2024 | Smith 2024 | 主紹介 |\n\n"
+                "## 関連\n"
+                "- 相談・ゼミ：[2026-02-10_輪講ゼミ](../../records/meetings/2026-02-10_輪講ゼミ/README.md)\n"
+                "- 文字起こし：[輪講ゼミ_20260210](../../chats/輪講ゼミ_20260210.md)\n"
+                "- 文献：[smith2024](../../literature/index.md#smith2024)\n",
+                encoding="utf-8",
+            )
+            (hub / "records/meetings/2026-02-10_輪講ゼミ/README.md").write_text(
+                "# 相談：2026-02-10 輪講ゼミ\n\n"
+                "## 指導教員の反応・レビュー\n- smith2024 の条件設定について議論。\n\n"
+                "## 関連\n"
+                "- 文字起こし：[輪講ゼミ_20260210](../../../chats/輪講ゼミ_20260210.md)\n"
+                "- 発表：[slides/2026-02-10_輪講ゼミ](../../../slides/2026-02-10_輪講ゼミ/README.md)\n",
+                encoding="utf-8",
+            )
+            # smith2024a だけを書いた論旨は smith2024 を誤検出しなこと
+            (hub / "papers/p1/argument.md").write_text(
+                "# 論旨：v1\n\n## 9. 文献の使い方\n| キー | 文献 |\n|---|---|\n| smith2024a | Smith 2024a |\n",
+                encoding="utf-8",
+            )
+
+            rl.HUB = hub
+            rl.LOCK = hub / ".git" / "hub-scripts.lock"
+            rl._LOCK.path = rl.LOCK
+            for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
+                col.clear()
+
+            orig_argv = sys.argv
+            try:
+                sys.argv = ["record_links.py", "--strict"]
+                with redirect_stdout(io.StringIO()):
+                    rl.main()
+
+                # スライドの末尾に相談と文献（#smith2024）の逆リンクが入る
+                slide_md = (hub / "slides/2026-02-10_輪講ゼミ/README.md").read_text(encoding="utf-8")
+                self.assertIn("- 相談：[2026-02-10_輪講ゼミ](../../records/meetings/2026-02-10_輪講ゼミ/README.md)", slide_md)
+                self.assertIn("- 文献：[literature/index.md](../../literature/index.md)（#smith2024）", slide_md)
+
+                # ゼミ相談の末尾に発表の逆リンクが入る
+                meeting_md = (hub / "records/meetings/2026-02-10_輪講ゼミ/README.md").read_text(encoding="utf-8")
+                self.assertIn("- 発表：[2026-02-10_輪講ゼミ](../../../slides/2026-02-10_輪講ゼミ/README.md)", meeting_md)
+
+                # 文字起こし一覧に相談と発表の両方が載る
+                chats_md = (hub / "chats/README.md").read_text(encoding="utf-8")
+                self.assertIn("相談：[2026-02-10_輪講ゼミ]", chats_md)
+                self.assertIn("発表：[2026-02-10_輪講ゼミ]", chats_md)
+
+                # 文献一覧の末尾に、相談・発表（#smith2024）と論旨（#smith2024a のみ）が正しく付く
+                lit_md = (hub / "literature/index.md").read_text(encoding="utf-8")
+                self.assertIn("2026-02-10_輪講ゼミ](../records/meetings/2026-02-10_輪講ゼミ/README.md)（#smith2024）", lit_md)
+                self.assertIn("2026-02-10_輪講ゼミ](../slides/2026-02-10_輪講ゼミ/README.md)（#smith2024）", lit_md)
+                self.assertIn("papers/p1/argument.md](../papers/p1/argument.md)（#smith2024a）", lit_md)
+
+                # 存在しない文献キーへの明示リンク #smith2099 は切れたリンク（文献キーが無い）として検出される
+                (hub / "slides/2026-02-10_輪講ゼミ/README.md").write_text(
+                    "# 発表：2026-02-10 輪講ゼミ\n\n"
+                    "- 壊れ：[smith2099](../../literature/index.md#smith2099)\n",
+                    encoding="utf-8",
+                )
+                for col in (rl.unreadable, rl.unwritable, rl._texts, rl._analyzed, rl._resolved, rl._exists, rl._relpaths):
+                    col.clear()
+                sys.argv = ["record_links.py", "--check", "--strict"]
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    with self.assertRaises(SystemExit) as cm:
+                        rl.main()
+                self.assertEqual(cm.exception.code, 1)
+                self.assertIn("literature/index.md#smith2099", buf.getvalue())
+                self.assertIn("文献キーが無い", buf.getvalue())
             finally:
                 sys.argv = orig_argv
 

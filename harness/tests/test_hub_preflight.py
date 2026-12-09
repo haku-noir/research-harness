@@ -153,6 +153,7 @@ class TestHubPreflight(unittest.TestCase):
             self.assertEqual(len(data["links"]["alerts"]["切れたリンク"]), 1)
             self.assertIn("文献キーの重複・未記入", data["links"]["alerts"])
             self.assertTrue(hp._is_auto_target("literature/index.md"))
+            self.assertTrue(hp._is_auto_target("slides/2026-02-10_輪講ゼミ/README.md"))
 
 
 if __name__ == "__main__":
