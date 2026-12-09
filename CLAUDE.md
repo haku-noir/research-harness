@@ -87,7 +87,7 @@ Hub-Session: <会話の ID（あれば）>
 - 前の決定を持たない追加（新しいファイル、新しい記録）と、中身の無い引き継ぎのコミット（`harness/roles/orchestrator.md` の「統括を新しい会話に移すとき」）なら、「前」は省いてよい。
 - **`Hub-Agent:` は必ず付ける**（Claude でも）。どの AI の作業かを、履歴から分かるようにするため。
 - `Hub-Model:` と `Hub-Effort:` は、分かれば付ける。Claude Code では、モデルは Claude が知っている自分のモデルの名前、エフォートは環境変数 `CLAUDE_EFFORT` の値。
-- `Hub-Session:` は、その AI に会話の ID があれば付ける（Claude Code では環境変数 `CLAUDE_CODE_SESSION_ID`）。会話の要約とコミットを互いにたどれるようにするため。
+- `Hub-Session:` は、その AI に会話の ID があれば付ける（Claude Code では環境変数 `CLAUDE_CODE_SESSION_ID`）。会話の要約とコミットを互いにたどれるようにするため。**Claude Code では自動要約（コンパクション）のタイミングで会話の ID が切り替わることがあるため、前に使った ID を書き写さず、コミットのたびに環境変数 `CLAUDE_CODE_SESSION_ID` を読み直す**（`harness/hooks/commit-msg` フックも、環境変数の値と食い違っていればコミット前に自動で止める）。
 - **例外**：会話の記録（自動の更新と、ほかの会話の要約を書いた・足しただけのもの）や記録どうしのリンクの更新だけのコミット（件名が `chore(sessions):`・`chore(links):`）には、`Hub-Session:` を付けない（`Hub-Agent:` は付ける）。付けると、会話の要約のコミットの一覧が更新のたびに変わり、更新が終わらないため。
 
 **履歴を書き換えない**：作ったコミットを消したり書き換えたりしない。

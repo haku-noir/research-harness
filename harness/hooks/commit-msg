@@ -1,0 +1,107 @@
+#!/bin/sh
+# 研究ハブのコミット説明に書かれた Hub-Session が、いまの会話の ID（CLAUDE_CODE_SESSION_ID）と
+# 一致しているかをコミット前に確かめる。
+# 導入（INSTALL.md）で `git config core.hooksPath harness/hooks` として pre-push と一緒に有効になる。
+#
+# 背景：
+#   Claude Code で自動要約（コンパクション）が起きると、アプリ上は同じ会話に見えたまま裏の会話 ID
+#   （CLAUDE_CODE_SESSION_ID）が新しい ID に切り替わることがある。前の ID を書き写してコミットすると、
+#   履歴を書き換えない約束（CLAUDE.md）のため後から直しにくく、会話の要約（session_archive.py）とも
+#   紐づかなくなる。
+#
+# 動作：
+#   - 環境変数 CLAUDE_CODE_SESSION_ID が空・未設定なら何もしない（人の手動コミットや他 AI を妨げない）。
+#   - chore(sessions): / chore(links): のコミットに Hub-Session: が付いていれば止める（CLAUDE.md の例外）。
+#   - 通常のコミットで Hub-Session: の値が CLAUDE_CODE_SESSION_ID と一致しない、または複数あれば止める。
+#   - Hub-Agent: に claude を含む通常コミットで Hub-Session: が抜けていれば止める。
+
+msg_file="$1"
+[ -n "$msg_file" ] && [ -r "$msg_file" ] || exit 0
+
+cur_sid="${CLAUDE_CODE_SESSION_ID:-}"
+[ -n "$cur_sid" ] || exit 0
+
+cr=$(printf '\r')
+subject=""
+hub_agent=""
+session_count=0
+first_session=""
+mismatch=""
+
+while IFS= read -r line || [ -n "$line" ]; do
+  line=${line%"$cr"}
+  case "$line" in
+    "# ------------------------ >8 ------------------------"*)
+      break
+      ;;
+    "#"*)
+      continue
+      ;;
+  esac
+
+  trimmed=$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+  if [ -z "$subject" ] && [ -n "$trimmed" ]; then
+    subject="$trimmed"
+  fi
+
+  case "$line" in
+    Hub-Agent:*)
+      hub_agent=$(printf '%s' "${line#Hub-Agent:}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+      ;;
+    Hub-Session:*)
+      val=$(printf '%s' "${line#Hub-Session:}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+      session_count=$((session_count + 1))
+      if [ -z "$first_session" ]; then
+        first_session="$val"
+      fi
+      if [ "$val" != "$cur_sid" ]; then
+        mismatch="$val"
+      fi
+      ;;
+  esac
+done < "$msg_file"
+
+is_chore=""
+case "$subject" in
+  "chore(sessions):"*|"chore(sessions)!:"*|"chore(links):"*|"chore(links)!:"*)
+    is_chore="yes"
+    ;;
+esac
+
+if [ -n "$is_chore" ]; then
+  if [ "$session_count" -gt 0 ]; then
+    echo "止めました：chore(sessions): / chore(links): のコミットには Hub-Session: を付けない約束です（CLAUDE.md の「現在の文書と履歴」）。" >&2
+    echo "Hub-Session: の行を外してコミットし直してください。" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+if [ "$session_count" -gt 1 ]; then
+  echo "止めました：コミットの説明に Hub-Session: の行が複数（${session_count} 行）あります。" >&2
+  echo "いまの環境変数 CLAUDE_CODE_SESSION_ID（$cur_sid）だけを 1 行で書いてコミットし直してください。" >&2
+  exit 1
+fi
+
+if [ "$session_count" -eq 1 ] && [ -n "$mismatch" ]; then
+  echo "止めました：コミットの説明の Hub-Session が、いまの会話の ID（CLAUDE_CODE_SESSION_ID）と一致しません。" >&2
+  echo "  書かれた値：$mismatch" >&2
+  echo "  いまの環境変数 CLAUDE_CODE_SESSION_ID：$cur_sid" >&2
+  echo "自動要約（コンパクション）などで会話の ID が切り替わっている可能性があります。" >&2
+  echo "前の ID を書き写さず、いまの CLAUDE_CODE_SESSION_ID をそのまま書いてコミットし直してください。" >&2
+  exit 1
+fi
+
+if [ "$session_count" -eq 0 ] && [ -n "$hub_agent" ]; then
+  agent_low=$(printf '%s' "$hub_agent" | tr 'A-Z' 'a-z')
+  case "$agent_low" in
+    *claude*)
+      echo "止めました：環境変数 CLAUDE_CODE_SESSION_ID が設定されていますが、コミットの説明に Hub-Session: の行がありません。" >&2
+      echo "次の 1 行を末尾に足してコミットし直してください：" >&2
+      echo "  Hub-Session: $cur_sid" >&2
+      exit 1
+      ;;
+  esac
+fi
+
+exit 0

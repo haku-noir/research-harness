@@ -66,3 +66,4 @@ CLI には、会話どうしの技術のつながり（子のセッション、�
 
 - コミットの説明の `Hub-Session:` や `Hub-Effort:` に使う環境変数（`CLAUDE_CODE_SESSION_ID`、`CLAUDE_EFFORT`）は、アプリの種類や版によってはシェルから参照できないことがあります。
 - 参照できないときは、推測で値を埋めず、その行を省きます（`Hub-Agent:` は必ず付けます）。
+- **自動要約（コンパクション）で会話 ID が切り替わるケース**：長い会話でアプリが自動要約を行うと、サイドバー上は同じ会話に見えたまま裏の `CLAUDE_CODE_SESSION_ID` が新しい ID に切り替わることがあります。前に使った ID を記憶から書き写さず、**コミットのたびにシェルから `CLAUDE_CODE_SESSION_ID` を読み直してください**。ハブの `harness/hooks/commit-msg` フックも、環境変数と一致しない `Hub-Session:`・書き忘れ・`chore(sessions):` / `chore(links):` への誤付与をコミット前に自動で止めます。
