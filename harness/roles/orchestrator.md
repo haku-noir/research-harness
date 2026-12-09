@@ -15,7 +15,7 @@ python -X utf8 harness/scripts/hub_preflight.py
 プリフライトの結果に応じて、必要な項目だけ次のように動く（Python 3.10 未満の環境では各項目を手動で確かめる）。
 
 - **push の守り（不足が出たとき）**：`core.hooksPath`（`harness/hooks`）、`remote.template.pushurl`（`no-push-to-template`）、`harness/hooks/pre-push` のどれかが欠けていれば、研究者に伝えて `INSTALL.md` の 1-3 を行う（別の PC で複製し直したハブは `harness/multi-pc.md` の 1）。
-- **導入の続き（残りがあるとき）**：`hub/workstreams.md` に種類「導入」の行が残っていれば、内部 ID（`imp-*`）だけで呼ばず、残っているステップの全体像と各ステップで何をするのかを簡単な日本語で示してから、次のステップから続けるかを研究者に聞く（`harness-install` の「導入の 2 段」）。
+- **導入の続き（残りがあるとき）**：`hub/workstreams.md` に種類「導入」の行が残っていれば、内部 ID（`imp-*`）や「段 2」という呼び方だけで案内せず、残っている取り込みステップの全体像と各ステップで何をするのかを簡単な日本語で示してから、次のステップから続けるかを研究者に聞く（`harness-install` の「導入の 2 段」）。
 - **フックが直したファイル（自動更新の未コミット候補が出たとき）**：`git diff` で自動の囲み（`auto` 囲み・一覧・各記録の末尾囲み）の外に作業中の書きかけが無いことを確かめ、`chore(sessions):`・`chore(links):` でコミットする（`Hub-Session:` は付けない）。未選択の新規要約ひな形とそれを指す `records/sessions/README.md` は含めない（`harness-session-archive` の「対象の会話」）。
 - **作業一覧と現在地の食い違い・`records/links.md` の異常節（出たとき）**：食い違いをそろえ、切れたリンクや未接続文字起こしを対処する（`harness-record-links`）。
 - **要約が要る会話の確認**：`harness-session-archive` のスクリプトを `--pending` で動かす。いま動いている会話（統括自身と動いている作業の会話）は除く（統括自身の「決まったこと」の例外は下の「決定を書いたら」）。
