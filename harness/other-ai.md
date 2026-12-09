@@ -19,8 +19,8 @@
 |---|---|---|
 | 約束の読み込み（`CLAUDE.md` と、その中の `@hub/state.md` などの行） | 会話の始めに自動で読み込まれる | 会話の始めに、`CLAUDE.md` と `@` の行が指すファイルを読む。レビューの会話では読まず、`harness/roles/review.md` の「起動と読むもの」に従う |
 | スキル（`.claude/skills/<名前>/SKILL.md`） | 頼まれた内容に合うスキルが選ばれる | 頼まれた内容に合う `SKILL.md` を読み、その手順に従う。各 `SKILL.md` の冒頭の説明文（`description`）で選ぶ |
-| 作業の会話の起動（`harness-dispatch` の 5） | `harness/claude-code-notes.md` | 新しい会話やエージェントを作業の場所で開き、起動の文を送る。統括から開けなければ、研究者に開いてもらう |
-| 作業の会話が終わったことを知る | 知らせが届く（デスクトップ版） | 研究者が統括に「終わった」と伝える |
+| 作業の会話の起動（`harness-dispatch` の 5） | `harness/claude-code-notes.md` | `cli` モード（Codex CLI / Gemini CLI / Claude Code CLI を統括から自動起動・`--resume` 再開）は `harness/external-cli.md` と `harness/scripts/external_ai.py` を使う。`manual` モードでは新しい会話を作業の場所で開いて起動の文を送る（AI ごとの既定は `hub/profile.md` の「使う AI」の表） |
+| 作業の会話が終わったことを知る | 知らせが届く（デスクトップ版） | `cli` モードではバックグラウンド実行の終了と出力（`session_id`・最終応答）が統括へ自動で返る。`manual` モードでは研究者が統括に「終わった」と伝える |
 | 会話の終わりのフック（`.claude/settings.json`） | 会話の記録と、記録どうしのリンクのスクリプトが自動で動く | 動かない。記録を書いた後に、リンクのスクリプトを手で動かす |
 | 記録どうしのリンク（`harness-record-links` のスクリプト） | フックと手で動く | そのまま動く（ファイルだけを読む）。`python -X utf8 .claude/skills/harness-record-links/scripts/record_links.py` |
 | 会話の記録（`harness-session-archive` のスクリプト） | Claude Code の会話の履歴を写し、要約のひな形を作る | 動かない。その AI が会話の終わりに要約を書く。1 行目は題の行「# 会話の要約：<題>」にし（一覧はここから題を取る。無ければファイルの名前が出る）、その下に `harness/templates/session-summary.md` の節を書く。「要約した範囲」の時刻には、時差を付ける（例：`〜 2026-03-10 00:10 +09:00`）。「決まったこと」の「生の記録：uuid …」は、その AI に発言ごとの uuid が無ければ、代わりにその会話の ID を書くか、「生の記録：なし」と書く。ファイル名は `records/sessions/<開始日>_<8 桁の 16 進数>.md`（8 桁は会話ごとに決め、小文字の `0-9`・`a-f` だけで書く。一覧とリンクのスクリプトがこの形で探し、大文字の名前は見つけないため）。会話の書き出しを残すなら、git の外の `records/sessions/raw/` に置く。書いた要約は、スクリプトが次に動いたとき（Claude Code の会話の終わりのフックや、手で動かしたとき）に、`records/sessions/README.md` の一覧にも載る |

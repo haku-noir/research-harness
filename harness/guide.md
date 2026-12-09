@@ -16,10 +16,11 @@ harness/guide.md          このガイド（構成、研究に合わせて直す
 harness/base-rules.md     既定の決まり（研究ごとに hub/rules.md で上書きできる）
 harness/flow.md           研究の進め方の全体
 harness/claude-code-notes.md  Claude Code のアプリ（デスクトップ版・CLI）ごとの操作の補足
+harness/external-cli.md   別 AI CLI（Codex / Gemini / Claude Code）の起動・自動受け取り・再開（cli / manual）の手順
 harness/multi-pc.md       二つの PC で同じハブを行き来するときの手順と約束
 harness/other-ai.md       Claude Code 以外の AI で導入するときに読む、読み替えの材料
 harness/roles/            統括の手引きと、作業の種類ごとの手引き（統括と作業の会話が読む）
-harness/scripts/          共通補助（hub_common.py）と、統括の起動時プリフライト（hub_preflight.py）
+harness/scripts/          共通補助（hub_common.py）、起動時プリフライト（hub_preflight.py）、別 AI CLI 起動（external_ai.py）
 harness/templates/        記録と研究用 README のひな形
 harness/tests/            スクリプトとフックの自動テスト（python -X utf8 -B -m unittest discover -s harness/tests）
 
