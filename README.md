@@ -1,11 +1,12 @@
-# 研究ハーネス（研究ハブのひな形）
-
-**まずは導入したい方（README を読まずに始められます）**  
-Claude Code にこのリポジトリの URL を貼り、次のように頼むだけです（**Codex・Gemini・Cursor など、パソコン上のファイルを扱える Claude Code 以外の AI でも問題なく導入・併用できます**）。
-
+> [!IMPORTANT]
+> **まずは導入したい方（README を読まずに始められます）**  
+> Claude Code にこのリポジトリの URL を貼り、次のように頼むだけです（**Codex・Gemini・Cursor など、パソコン上のファイルを扱える Claude Code 以外の AI でも問題なく導入・併用できます**）。
+>
+> ```text
 > https://github.com/haku-noir/research-harness これを導入したいです
+> ```
 
-※ **ChatGPT・Claude・Gemini のブラウザ版（Web 版）で研究を進めていた方へ**：Web 版だけではパソコンのフォルダ作成や git 操作ができないため、Claude Code や Codex・Cursor・Gemini CLI などローカルで動く AI から上の 1 行を送ってください。これまで Web 版で進めてきた研究の文脈は、導入時に「引き継ぎメモ」の貼り付けやエクスポートからそのまま取り込めます。
+# 研究ハーネス（研究ハブのひな形）
 
 AI（Claude Code など）と一緒に研究を進めるための、**研究専用の記録フォルダ（研究ハブ）のひな形**です。  
 論文の組み立て（論旨）・文献・実装・実験・解析・発表・指導教員との相談を複数の会話で分担しながら、**研究の文脈をファイルとリンクで共有**します。
@@ -61,7 +62,9 @@ flowchart LR
 
 Claude Code にこのリポジトリの URL を貼り、次のように頼むだけです（Codex・Gemini・Cursor など Claude Code 以外の AI でも問題なく導入・併用できます）。
 
-> https://github.com/haku-noir/research-harness これを導入したいです
+```text
+https://github.com/haku-noir/research-harness これを導入したいです
+```
 
 AI が [INSTALL.md](INSTALL.md) に沿って、**最初に 1 分で全体像を説明してから**、最小限の質問だけで進めます。
 
