@@ -156,7 +156,7 @@ git diff template/main -- .gitignore
 - 2-3 と 2-4 で研究の層に移した・直したもの
 - きっかけ：研究者の指示
 
-コミットした後、会話の記録とリンクのスクリプトを動かし、エラーや切れたリンクが出ないかを確かめる。出たら研究者に示す。
+コミットした後、会話の記録とリンクのスクリプトを動かし、エラーや切れたリンクが出ないかを確かめる。出たら研究者に示す。あわせて `harness-history-log` でひな形更新の区切り（［ハーネス］）を経緯の記録に足す（別のコミットで）。
 
 ```
 python -X utf8 .claude/skills/harness-session-archive/scripts/session_archive.py --pending

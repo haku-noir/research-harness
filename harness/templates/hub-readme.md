@@ -31,7 +31,7 @@
 | 案を本流に入れる前にさくっと試す | 「この案をまず試行で確かめたい」→「本流に入れるか決めたい」 | `harness-dispatch`（試行）→ `harness-merge` |
 | 指導教員との相談を準備する・資料を出す | 「次の相談の準備をしたい」「教授に見せる資料を作って」 | `base-meeting-prep` / `base-review-export` → `harness-meeting-record` |
 | 相談の文字起こしを直し、相談記録につなぐ | 「この文字起こしを修正して」 | `base-transcript-fix` → `harness-meeting-record`（用語集も更新） |
-| 経緯や記録のつながりを振り返る | 「日付ごとの進捗を見せて」「なぜこう決めたんだっけ？」 | `harness-progress-timeline` / `harness-record-links` / `harness-session-archive` |
+| 経緯や記録のつながりを振り返る | 「日付ごとの進捗を見せて」「なぜこう決めたんだっけ？」 | `harness-progress-timeline` / `harness-record-links` / `harness-session-archive`（経緯の記録は統括が `harness-history-log` で区切りごとに積み上げる） |
 | ひな形の更新を確認・反映する | 「ひな形に更新はある？」「ひな形の更新を取り込んで」 | [INSTALL.md](INSTALL.md) の 2 |
 
 ※作業セッション側で区切りがついたら「ここまでをハブに報告して」と言えば、`harness-report` が報告と会話要約を残します。

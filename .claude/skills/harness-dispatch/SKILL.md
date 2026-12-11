@@ -96,6 +96,7 @@ description: 統括役が作業を別のセッションに切り出す。指示�
    - 会話の記録を更新し（`harness-session-archive` の `--pending`）、いまの作業に属する会話（稼働中を除く）だけを要約する。それ以外の会話の扱いと、決定を書いたときの要約リンクの付け方は `harness/roles/orchestrator.md` と `harness-session-archive` に従う。
    - 記録どうしのリンクを作り直す（`harness-record-links`）。切れたリンクや作業一覧と現在地の食い違いが出たら直す。
    - フックやスクリプトが直しただけのファイルは `chore(sessions):`・`chore(links):` でコミットする（`Hub-Session:` は付けない。書きかけや未選択の新規ひな形を含めない手順は `harness-session-archive`）。
+   - 作業を終えたとき、または決定を書いたときは、上の更新をコミットした後に、経緯の記録へ区切りの節を足す（`harness-history-log`。その中でリンク更新と別のコミットまで行う）。
 4. 研究者に、要点を伝える。
    - 確かめたこと
    - 確かめていないこと

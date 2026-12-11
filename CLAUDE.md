@@ -112,7 +112,7 @@ Hub-Session: <会話の ID（あれば）>
 | `papers/<論文の id>/`（論文ごとの論旨） | 論旨の作業の会話（無ければ統括）。書き終えた論文は読み出しのみ | 読むだけ |
 | `chats/` | 文字起こしを直す会話。冒頭の「相談の記録」の行は、統括も直してよい | 読むだけ |
 | `records/meetings/` | 統括（`harness-meeting-record`） | 読むだけ |
-| `records/history/` | 統括（`harness-install`、`harness-progress-timeline`） | 読むだけ |
+| `records/history/` | 統括（`harness-history-log`。導入では `harness-install` から） | 読むだけ |
 | `records/experiments/<実験の id>/` | 作るのは統括（`harness-dispatch`）。書き足すのは、その実験の実装・解析の作業の会話 | 読むだけ |
 | `records/sessions/`（会話の要約） | 要約の本文は Claude：作業の会話は自分の会話の要約、統括はほかの会話の要約と、自分の会話の「決まったこと」（`harness/roles/orchestrator.md` の「統括の仕事」）。冒頭の `auto` の囲みと一覧はスクリプト | 読むだけ |
 | `records/links.md`、`chats/README.md`、各記録の末尾の「この記録を指しているもの（自動）」 | `harness-record-links`（スクリプト）。人も Claude も直接書き換えない | 読むだけ |

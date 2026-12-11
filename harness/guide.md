@@ -40,7 +40,7 @@ papers/<論文の id>/       論文ごとの論旨（論旨、骨子、本文の
 chats/                    修正済みの文字起こし、コメント、レビュー
 records/meetings/         相談ごとの「見せたもの＋レビュー＋決まったこと」
 records/experiments/      実験ごとの目的、実装の版、データの所在、解析と図
-records/history/          導入前の経緯など、履歴の記録
+records/history/          経緯の記録（統括が区切りごとに積み上げる要約と、記録へのリンク）
 records/sessions/         Claude Code の会話の要約（生の記録への参照つき。生の記録は git の外）
 records/links.md          記録どうしのリンクの一覧（自動）
 literature/index.md       文献の参照の一覧（原文は git に入れない）
@@ -55,10 +55,10 @@ slides/                   発表資料
 
 | 種類 | スキル | 研究ごとに |
 |---|---|---|
-| 仕組み（`harness-`） | `harness-install`、`harness-dispatch`、`harness-report`、`harness-merge`、`harness-session-archive`、`harness-record-links`、`harness-progress-timeline`、`harness-meeting-record` | 変えない。写さない、`off` にしない |
+| 仕組み（`harness-`） | `harness-install`、`harness-dispatch`、`harness-report`、`harness-merge`、`harness-session-archive`、`harness-record-links`、`harness-progress-timeline`、`harness-history-log`、`harness-meeting-record` | 変えない。写さない、`off` にしない |
 | 見本（`base-`） | `base-transcript-fix`、`base-meeting-prep`、`base-review-export` | 置き換える前提の見本。そのままでも動く |
 
-- **仕組みのスキル**は、ハブの決まった形（コミットの説明、記録、会話の要約）を作ったり読んだりします。会話の終わりのフック（`harness-session-archive`、`harness-record-links`）、統括と作業セッションの取り決め（指示書、作業の一覧、報告、試行の合流）、相談の記録（見せたもの、文字起こし、決まったこと、対応した作業をつなぐ）、履歴からの進捗の整理（`harness-progress-timeline`。導入前の経緯もこれで作る）は、研究によらず同じ形で動く必要があります。研究ごとの違いは、下の表の記録のひな形・手引き・決まりで入れます。仕組みそのものを変えたいときは、ひな形を直します（下の「ひな形を直すとき」）。
+- **仕組みのスキル**は、ハブの決まった形（コミットの説明、記録、会話の要約）を作ったり読んだりします。会話の終わりのフック（`harness-session-archive`、`harness-record-links`）、統括と作業セッションの取り決め（指示書、作業の一覧、報告、試行の合流）、相談の記録（見せたもの、文字起こし、決まったこと、対応した作業をつなぐ）、経緯の積み上げ（`harness-history-log`。導入前の経緯もこの形で作る）、履歴からの進捗の整理（`harness-progress-timeline`）は、研究によらず同じ形で動く必要があります。研究ごとの違いは、下の表の記録のひな形・手引き・決まりで入れます。仕組みそのものを変えたいときは、ひな形を直します（下の「ひな形を直すとき」）。
 - **仕組みのスキルと `CLAUDE.md` は、見本のスキルを名前で前提にしません。** 前提にするのは、その出力（`chats/` のファイルなど）です。見本を置き換えても、仕組みが動き続けるようにするためです。
 - **見本のスキル**は、文字起こしの道具、相談やゼミの形式、見せる資料の形など、研究室や研究ごとに変わるものです。細かくは決めず、「こういうスキルがあると便利」という見本として置いています。各研究で置き換えてください。
 - **全会話に効く既定**（`harness/base-rules.md` と、作業の会話が読む役の手引き `harness/roles/`）は、見本ではありません。何もしなくても全員の会話に効くので、誰にでも当てはまる最小限だけにしています。論文の書き方、見せる資料の作り方、実装の優先順位のような決まりは、各研究の `hub/rules.md` に書きます。
@@ -69,7 +69,7 @@ slides/                   発表資料
 |---|---|
 | `base-` のスキルの手順 | 写して研究独自のスキルにする（下の手順） |
 | 複数のスキルや会話にまたがる決まり（書き方、議論の進め方） | `hub/rules.md`（どの既定を置き換えるかと理由を書く） |
-| 記録の形（指示書、報告、相談、実験、会話の要約など） | `hub/templates/<名前>`（同じ名前があれば、ファイルごと記録のひな形 `harness/templates/<名前>` の代わりに使われる） |
+| 記録の形（指示書、報告、相談、実験、会話の要約、経緯など） | `hub/templates/<名前>`（同じ名前があれば、ファイルごと記録のひな形 `harness/templates/<名前>` の代わりに使われる） |
 | 作業の手引き | `hub/roles/<役>.md`（ひな形の手引きへの追記） |
 | 新しいスキル | `harness-` でも `base-` でも始まらない名前で `.claude/skills/` に足す |
 | Claude Code の設定 | `.claude/settings.local.json` |
@@ -99,6 +99,7 @@ slides/                   発表資料
 記録のひな形を `hub/templates/` で差し替えるときも、`base-` のスキルを置き換えるときも、次は残してください。仕組みのスキルがここを読みます。
 
 - 記録の置き場所と名前：`chats/<名前>.md`、`records/meetings/<日付>_<題>/README.md`、`records/experiments/<id>/README.md`、`records/sessions/<開始日>_<ID の先頭 8 文字>.md`、`records/history/`、`hub/briefs/`、`hub/reports/`、`hub/research.md`、`papers/<論文の id>/` の下の `.md`（下のフォルダも含む。`export/` は除く）、`slides/<日付>_<題>/README.md`、`literature/index.md`（表の `キー` 列の重複・未記入、各行の獲得経緯リンク、他記録からの文献キー参照も読む）
+- 経緯の記録の名前（`records/history/<開始日>_<終了日>_<題>.md`、書き足している途中は `<開始日>_進行中_<題>.md`）と、冒頭の「前のファイル」の行、「区切りごとの記録」の各節の「コミット」の行（`harness-history-log` が、続きを足すときに読む。後のファイルへの逆向きリンクは `harness-record-links` が末尾に自動で作る）
 - 各記録の「関連」の欄と、決定の印（`<a id="d-…"></a>`）。`<…>` で囲まないリンクの先では、半角の括弧は対になった一重まで読む。手で書くリンクでは、名前の「#」を `%23`、「%」を `%25` と書く（`harness-record-links` の「「関連」の欄の書き方」）。リンクにしないで書いたパスも、`../` で始まるもの（`hub/decisions.md` の「会話」の欄の形）を含めて確かめる
 - HTML のコメント（`<!--` 〜 `-->`）の中は、記録どうしのリンクでは読まない。ひな形に例を書くならコメントの中に、つなぎたいものはコメントの外に書く。スクリプトの印のコメント（`<!-- links:start -->` など）は、これまでどおり働く
 - 会話の要約の題の行（1 行目の「# 会話の要約：<題>」）、`auto` の囲み（最初の「## 」の見出しより前に置き、中に書き足さない）と、「要約した範囲」の行（時刻の後ろに `+09:00` のような時差を付けてよい。付ければ、時間帯の違う PC でも正しく比べる。時間の幅はハイフンでなく「〜」で書く。読み方は `harness-session-archive` の「「要約した範囲」の時刻」）
